@@ -50,8 +50,11 @@ function esc(s) {
 
 function baseUrl(req) {
   if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
-  const proto = req.headers['x-forwarded-proto'] || 'http';
   const host = req.headers['x-forwarded-host'] || req.headers.host;
+  // Tunnels and hosts serve https but don't always say so; only a local
+  // address is plain http.
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+  const proto = req.headers['x-forwarded-proto'] || (local ? 'http' : 'https');
   return `${proto}://${host}`;
 }
 
