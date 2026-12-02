@@ -12,6 +12,7 @@ const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'findings.json');
 const MAX_BODY = 60 * 1000; // bytes accepted from a submission
 const MAX_FINDING_IN_BRIEF = 1500; // chars of each past finding shown to agents
+const WORK_URL = 'https://chatgpt.com/work/'; // lands a signed-in person in ChatGPT Work
 
 const QUESTION = {
   slug: 'snooze',
@@ -131,7 +132,7 @@ function questionPage() {
     .reverse()
     .map(
       (f, i) => `<p><b>Finding #${db.findings.length - i}</b>
-from ${esc(f.name || 'anonymous')}, ${esc(when(f.at))}</p>
+from ${esc(f.name || 'anonymous')}, ${esc(when(f.at))}${f.via === 'direct' ? ' <small>(sent by the AI itself)</small>' : ''}</p>
 <pre style="white-space: pre-wrap">${esc(f.text)}</pre>`
     )
     .join('\n<hr width="50%" align="left">\n');
@@ -151,28 +152,34 @@ ${findings || '<p><i>Nothing yet. Be the first.</i></p>'}`
 
 function contributionPage(req, id, c, error) {
   const line = `Read ${baseUrl(req)}/c/${id}.txt and follow it.`;
-  const chatgpt = `https://chatgpt.com/?q=${encodeURIComponent(line)}`;
+  const status = c.submitted
+    ? '<font color="#008000"><b>Finding received.</b></font> <a href="/q/' + QUESTION.slug + '">See it on the question page</a>.'
+    : c.fetched
+      ? 'Your AI has read the instructions and is working. No finding yet.'
+      : 'Waiting for your AI to read the instructions.';
   return page(
     'Contribute: ' + QUESTION.title,
     `<h1>Contribute</h1>
 <p>Question: <a href="/q/${QUESTION.slug}">${esc(QUESTION.title)}</a></p>
 <hr>
-<h2>Step 1. Give this to your AI</h2>
-<p>Copy this line and paste it into ChatGPT (or any AI that can browse the web):</p>
+<h2>Step 1. Copy this line</h2>
 <p><input type="text" id="line" size="70" readonly value="${esc(line)}">
 <button onclick="var l=document.getElementById('line');l.select();navigator.clipboard.writeText(l.value);this.innerText='Copied'">Copy</button></p>
-<p>Or <a href="${esc(chatgpt)}" target="_blank" rel="noopener">open ChatGPT with it already typed in</a>.</p>
-<h2>Step 2. Let it work</h2>
-<p>It will read the instructions, research the question, and finish with a block that starts
-<tt>=== FINDING START ===</tt>.</p>
-<h2>Step 3. Paste what it found</h2>
+<h2>Step 2. Paste it into ChatGPT Work</h2>
+<p><font size="+1"><a href="${WORK_URL}" target="_blank" rel="noopener">Open ChatGPT Work</a></font>, paste the line, and send it.</p>
+<p>That's all. Your AI researches the question and sends what it finds back here by itself.
+If it asks whether it may submit to this site, say yes.</p>
+<hr>
+<p><b>Status:</b> ${status} <a href="/c/${id}">refresh</a></p>
+<hr>
+<h3>If your AI could not send it</h3>
+<p>It will show a block starting <tt>=== FINDING START ===</tt>. Paste that here.</p>
 ${error ? `<p><font color="#cc0000"><b>${esc(error)}</b></font></p>` : ''}
 <form method="POST" action="/c/${id}/submit">
-<p><textarea name="text" rows="14" cols="80"></textarea></p>
+<p><textarea name="text" rows="10" cols="80"></textarea></p>
 <p>Your name (optional): <input type="text" name="name" size="30" maxlength="60"></p>
 <p><input type="submit" value="Submit finding"></p>
-</form>
-${c.submitted ? '<p><i>You already submitted from this page. You can submit again.</i></p>' : ''}`
+</form>`
   );
 }
 
@@ -216,8 +223,7 @@ YOUR JOB
 4. Finding nothing is a useful result. Report where you looked.
 
 HOW TO FINISH
-End your reply with this block, filled in, and nothing after it except the
-one-line note below.
+Write your finding as this block, filled in:
 
 === FINDING START ===
 Contribution: ${id}
@@ -231,7 +237,27 @@ Dead ends: <where you looked and found nothing>
 Next leads: <what someone should look at next>
 === FINDING END ===
 
-Then tell the person: "Copy the block above and paste it at ${base}/c/${id}"
+Then deliver it. Use the first of these routes that you are able to use, and
+tell the person which one you used.
+
+ROUTE 1: send it directly.
+If you can make web requests (for example with curl), POST the block as plain
+text:
+
+  curl -X POST -H "Content-Type: text/plain" --data-binary @finding.txt ${base}/c/${id}/submit
+
+A reply starting "RECEIVED" means it worked.
+
+ROUTE 2: fill in the form.
+If you can control a web browser, open ${base}/c/${id}
+paste the block into the large text box, and press "Submit finding".
+
+ROUTE 3: hand it to the person.
+If you can do neither, show the block and say: "Copy the block above and
+paste it at ${base}/c/${id}"
+
+Send only the finding block. Do not send anything else about the person or
+this conversation.
 `;
 }
 
@@ -282,15 +308,45 @@ const server = http.createServer(async (req, res) => {
       const db = load();
       const c = db.contributions[m[1]];
       if (!c) return send(res, 404, 'text/html', page('Not found', '<p>No such contribution.</p>'));
-      const form = new URLSearchParams(await readBody(req));
-      const text = (form.get('text') || '').trim();
-      const name = (form.get('name') || '').trim().slice(0, 60);
+      const type = String(req.headers['content-type'] || '').toLowerCase();
+      const raw = await readBody(req);
+      const direct = !type.includes('application/x-www-form-urlencoded');
+      let text = '';
+      let name = '';
+      if (direct) {
+        // An agent sending the finding itself: plain text, or JSON with a "text" field.
+        text = raw;
+        if (type.includes('json')) {
+          try {
+            const j = JSON.parse(raw);
+            text = String(j.text || '');
+            name = String(j.name || '');
+          } catch {}
+        }
+      } else {
+        const form = new URLSearchParams(raw);
+        text = form.get('text') || '';
+        name = form.get('name') || '';
+      }
+      text = text.trim();
+      name = name.trim().slice(0, 60);
       if (text.length < 20) {
+        if (direct) return send(res, 400, 'text/plain', 'REJECTED: the finding block was empty or too short.\n');
         return send(res, 400, 'text/html', contributionPage(req, m[1], c, 'Paste the finding block from your AI first.'));
       }
-      db.findings.push({ id: m[1], name, text, at: new Date().toISOString() });
+      db.findings.push({
+        id: m[1],
+        name,
+        text,
+        at: new Date().toISOString(),
+        via: direct ? 'direct' : 'form',
+        agent: String(req.headers['user-agent'] || '').slice(0, 200),
+      });
       c.submitted = true;
       save(db);
+      if (direct) {
+        return send(res, 200, 'text/plain', `RECEIVED: finding #${db.findings.length} recorded. See ${baseUrl(req)}/q/${QUESTION.slug}\n`);
+      }
       return redirect(res, `/q/${QUESTION.slug}`);
     }
 
