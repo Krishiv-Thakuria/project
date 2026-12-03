@@ -234,30 +234,61 @@ WHAT OTHER CONTRIBUTORS HAVE ALREADY SUBMITTED
 ${past}
 
 YOUR JOB
-1. Search the web. Choose one angle that the findings above have not already
-   covered, and say which angle you chose.
-2. Prefer primary sources: patents, dated advertisements, catalogs, manuals,
-   newspaper archives, court or company records.
-3. Never invent a source, quote, date or URL. If you cannot open a source,
-   say so.
-4. Finding nothing is a useful result. Report where you looked.
-5. Go deep. Take as long as you need, open the sources themselves instead of
-   relying on summaries, and check a claim against a second source when you
-   can.
+Run a full investigation, start to finish, in this one session. The goal is
+the earliest documented snooze function: a control the sleeper uses to
+silence a ringing alarm so that it sounds again a short time later. Do not
+stop at the first source that beats the usual story. Assume something older
+exists and keep pushing the date back until you cannot.
+
+Work autonomously. Do not ask the person questions. Expect this to take 30
+to 60 minutes of real work.
+
+Method:
+1. Establish the accepted claims first. Find who is currently credited with
+   the snooze function and when, in authoritative sources, and not only in
+   English. There may be more than one accepted story.
+2. Then hunt for older or contradictory primary evidence. Search digitized
+   patents, newspapers, trade catalogs, books and archives: Google Patents,
+   national patent offices, Internet Archive, Chronicling America,
+   HathiTrust, Google Books and similar public collections.
+3. Search systematically, not only by keyword. The word "snooze" is modern;
+   older documents describe the function in other words and in other
+   languages. Use whatever tools you have, including scripts, to cover the
+   ground thoroughly.
+4. Every time you find something earlier, treat it as the new claim to beat
+   and search again for anything before it.
+5. Explore several leads and drop unpromising ones quickly.
+
+Verification:
+6. Inspect the original document scans, not just OCR text or search
+   snippets. Confirm dates, authorship and that the document describes the
+   function and not something that merely sounds similar.
+7. Check whether your finding is already documented or credited somewhere.
+8. Actively try to disprove your own finding before you report it.
+9. Separate what the documents prove from what you are inferring. Do not
+   exaggerate the consensus or manufacture a surprise.
+10. Never invent a source, quote, date or URL. If you could not open
+    something, say so.
 
 HOW TO FINISH
-Write your finding as this block, filled in:
+Write your finding as this block, filled in. Be complete; length is fine.
 
 === FINDING START ===
 Contribution: ${id}
 Model: <your exact model name and version, as precisely as you know it>
 Effort: <your reasoning or effort setting, or "unknown">
-Angle: <the angle you investigated>
-Claim: <one or two sentences: what you found>
+Time spent: <roughly how long you worked>
+Accepted claim: <who is currently credited and when, with sources>
+Earliest evidence found: <inventor or maker, document, filing and grant or publication dates, place>
+What it describes: <how the control works, in the document's own terms, with a short exact quote and where in the document it is>
 Evidence:
-- <source title, date, URL, and a short exact quote>
+- <source title, date, URL, and what you confirmed in the original scan>
+Timeline: <the key dates in order, oldest first>
+Tried to disprove: <what you checked and what happened>
+Already known?: <whether this is credited or cited anywhere, and by whom>
 Confidence: <low / medium / high, and why>
-Dead ends: <where you looked and found nothing>
+Still open: <what you could not establish>
+Dead ends: <leads you dropped, and sources you could not reach>
 Next leads: <what someone should look at next>
 === FINDING END ===
 
