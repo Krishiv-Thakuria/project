@@ -1,0 +1,273 @@
+@import "tailwindcss";
+
+/*
+ * Colours come from src/config/theme.ts, injected as CSS variables on <html>.
+ * The fallbacks here keep error pages legible if that ever fails.
+ */
+@theme inline {
+  --color-paper: var(--paper, #f8f7f2);
+  --color-raised: var(--raised, #fdfcfa);
+  --color-sunken: var(--sunken, #f0eee6);
+  --color-ink: var(--ink, #20201e);
+  --color-ink-soft: var(--ink-soft, #45443f);
+  --color-muted: var(--muted, #6b6a63);
+  --color-line: var(--line, #e2dfd6);
+  --color-line-strong: var(--line-strong, #cbc7ba);
+  --color-accent: var(--accent, #b4481c);
+  --color-accent-strong: var(--accent-strong, #963b16);
+  --color-accent-wash: var(--accent-wash, #f5e6dc);
+  --color-good: var(--good, #2c6a3e);
+  --color-good-wash: var(--good-wash, #e3eedf);
+  --color-caution: var(--caution, #7d5200);
+  --color-caution-wash: var(--caution-wash, #f4ead0);
+  --color-bad: var(--bad, #a1271f);
+  --color-bad-wash: var(--bad-wash, #f6e2de);
+  --color-note: var(--note, #2c5884);
+  --color-note-wash: var(--note-wash, #e2ebf4);
+
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    scroll-padding-top: 4rem;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv05";
+    min-height: 100dvh;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button,
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  dialog {
+    margin: auto;
+  }
+
+  dialog::backdrop {
+    background: rgb(32 32 30 / 0.38);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-[1128px] px-4 sm:px-6;
+  }
+
+  /* Metadata: ids, counts, timestamps. */
+  .meta {
+    @apply font-mono text-[11.5px] leading-5 tracking-[-0.005em] text-muted;
+  }
+
+  .eyebrow {
+    @apply font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-muted;
+  }
+
+  .link {
+    @apply text-ink underline decoration-line-strong decoration-1 underline-offset-[3px] transition-colors hover:decoration-ink;
+  }
+
+  .link-accent {
+    @apply text-accent underline decoration-accent/30 decoration-1 underline-offset-[3px] transition-colors hover:decoration-accent;
+  }
+
+  .link-quiet {
+    @apply transition-colors hover:text-ink hover:underline hover:underline-offset-[3px];
+  }
+
+  .btn {
+    @apply inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[5px] border px-3 text-[13px] font-medium leading-none whitespace-nowrap transition-colors select-none;
+  }
+
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    @apply cursor-not-allowed opacity-55;
+  }
+
+  .btn-primary {
+    @apply border-accent bg-accent text-white hover:border-accent-strong hover:bg-accent-strong;
+  }
+
+  .btn-secondary {
+    @apply border-line-strong bg-raised text-ink hover:border-muted/60 hover:bg-sunken;
+  }
+
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-ink-soft hover:bg-sunken hover:text-ink;
+  }
+
+  .btn-danger {
+    @apply border-bad/40 bg-raised text-bad hover:border-bad hover:bg-bad-wash;
+  }
+
+  .btn-lg {
+    @apply h-10 px-4 text-sm;
+  }
+
+  .btn-sm {
+    @apply h-7 px-2 text-xs;
+  }
+
+  .input {
+    @apply block w-full rounded-[5px] border border-line-strong bg-raised px-2.5 py-[7px] text-sm leading-5 text-ink transition-colors placeholder:text-muted/75 hover:border-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20;
+  }
+
+  .input[aria-invalid="true"] {
+    @apply border-bad focus:border-bad focus:ring-bad/20;
+  }
+
+  textarea.input {
+    @apply min-h-24 resize-y leading-relaxed;
+  }
+
+  select.input {
+    @apply appearance-none bg-no-repeat pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%236B6A63' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+    background-position: right 0.6rem center;
+  }
+
+  .label {
+    @apply block text-[13px] font-medium text-ink;
+  }
+
+  .hint {
+    @apply text-[12.5px] leading-5 text-muted;
+  }
+
+  .panel {
+    @apply rounded-md border border-line bg-raised;
+  }
+
+  .well {
+    @apply rounded-md border border-line bg-sunken/60;
+  }
+
+  .divide-rows > * + * {
+    @apply border-t border-line;
+  }
+
+  .chip {
+    @apply inline-flex h-[18px] items-center gap-1 rounded-[3px] border px-1.5 font-mono text-[10.5px] font-medium uppercase leading-none tracking-[0.04em] whitespace-nowrap;
+  }
+
+  .chip-neutral {
+    @apply border-line-strong bg-sunken text-ink-soft;
+  }
+  .chip-good {
+    @apply border-good/25 bg-good-wash text-good;
+  }
+  .chip-caution {
+    @apply border-caution/25 bg-caution-wash text-caution;
+  }
+  .chip-bad {
+    @apply border-bad/25 bg-bad-wash text-bad;
+  }
+  .chip-note {
+    @apply border-note/25 bg-note-wash text-note;
+  }
+  .chip-accent {
+    @apply border-accent/30 bg-accent-wash text-accent-strong;
+  }
+  /* Simulated / demonstration data marker. Deliberately conspicuous. */
+  .chip-sim {
+    @apply border-dashed border-ink-soft/50 bg-transparent text-ink-soft;
+  }
+
+  .prose-plain {
+    @apply text-[15px] leading-[1.65] text-ink;
+  }
+  .prose-plain > * + * {
+    @apply mt-3;
+  }
+  .prose-plain ul {
+    @apply list-disc space-y-1 pl-5 marker:text-muted;
+  }
+  .prose-plain ol {
+    @apply list-decimal space-y-1 pl-5 marker:font-mono marker:text-[12px] marker:text-muted;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-[3px] bg-sunken;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@utility animate-rise-in {
+  animation: rise-in 0.28s ease-out both;
+}
+
+@utility animate-live {
+  animation: live-pulse 1.8s ease-in-out infinite;
+}
