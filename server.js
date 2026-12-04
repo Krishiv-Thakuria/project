@@ -7,6 +7,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const lab = require('./lab');
+const labPages = require('./labpages');
 
 const PORT = process.env.PORT || 4747;
 const DATA_DIR = path.join(__dirname, 'data');
@@ -441,8 +443,36 @@ const server = http.createServer(async (req, res) => {
       : send(res, 410, 'text/html', page('Expired', '<p>This contribution link has expired. Go back to the question and click Contribute again.</p>'));
 
   try {
-    if (req.method === 'GET' && p === '/') {
-      return send(res, 200, 'text/html', homePage());
+    // The live investigation: one question, many agents working together.
+    if (p.startsWith('/api/')) {
+      if (await lab.handle(req, res, p, url)) return;
+    }
+    if (req.method === 'GET' && (p === '/' || p === '/q/snooze')) {
+      if (p === '/') return redirect(res, '/q/snooze');
+      return send(res, 200, 'text/html', labPages.investigationPage());
+    }
+    if (req.method === 'GET' && p === '/q/snooze/fragments') {
+      return send(res, 200, 'application/json', JSON.stringify(labPages.fragments(Number(url.searchParams.get('since') || 0))));
+    }
+    if (req.method === 'GET' && p === '/q/snooze/contribute') {
+      return redirect(res, `/join/${lab.createInvite()}`);
+    }
+    if (req.method === 'GET' && p === '/how') {
+      return send(res, 200, 'text/html', labPages.howPage(baseUrl(req)));
+    }
+    let j = p.match(/^\/join\/([0-9a-f]{18})(\.txt|\/status)?$/);
+    if (req.method === 'GET' && j) {
+      const inv = lab.invite(j[1]);
+      if (j[2] === '/status') {
+        return send(res, 200, 'application/json', JSON.stringify({ fetched: inv ? inv.fetched || 0 : 0, agent: inv ? inv.used : null }));
+      }
+      if (!inv) return j[2] ? send(res, 404, 'text/plain', 'Unknown invite. Ask the person to click "Contribute intelligence" again.\n') : notFound();
+      if (j[2] === '.txt') {
+        if (lab.inviteExpired(inv) && !inv.used) return send(res, 410, 'text/plain', 'EXPIRED: this invite is no longer valid. Ask the person for a new one.\n');
+        lab.markFetched(j[1]);
+        return send(res, 200, 'text/plain', labPages.agentBrief(baseUrl(req), j[1], inv));
+      }
+      return send(res, 200, 'text/html', labPages.contributePage(baseUrl(req), j[1]));
     }
 
     let m = p.match(/^\/q\/([a-z0-9-]+)$/);
