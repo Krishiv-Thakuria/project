@@ -813,7 +813,8 @@
       h('div', { cls: 'logo ' + k, style: { '--m': `url(/static/${k}.svg)` } }), h('b', {}, NAMES[k], h('span', {}, '↗')));
     return {
       paste: h('div', { cls: 'paste' },
-        h('div', { cls: 'h' }, h('b', {}, 'Paste this into your agent'), h('em', {}, 'Best · for developers'), h('span', {}, 'Claude Code, Codex and others')),
+        h('em', { cls: 'tab' }, 'Best results · for developers'),
+        h('div', { cls: 'h' }, h('b', {}, 'Paste this into your agent'), h('span', {}, 'Claude Code, Codex and others')),
         h('div', { cls: 'copy' }, h('code', { title: prompt }, short), h('button', { cls: 'caps', onclick: (e) => { copy(prompt, e.target); onVia('paste'); } }, 'Copy')),
         localNote()),
       provs: h('div', { cls: 'prov' }, prov('chatgpt'), prov('claude')),
@@ -837,7 +838,27 @@
     let via = status.via || '';
     const prompt = `Read ${CFG.base}/join/${key}.txt and follow it. You're joining a live, public research investigation alongside other people's agents: join, research, coordinate with them and publish what you find there, as it describes.`;
     const seat = h('div', {});
-    const cb = connectBlock(prompt, (k) => { via = k; api(`/api/invites/${key}/via`, { via: k }).catch(() => {}); draw(); });
+    // Power: how far this agent goes before it stops, as a share of a full run.
+    let power = status.power == null ? CFG.power_default : status.power, powerT = 0;
+    const pVal = h('div', { cls: 'v' }), pSub = h('div', { cls: 'sub caps' });
+    const pIn = h('input', { type: 'range', min: 0, max: 100, step: 5, value: power, 'aria-label': 'Power' });
+    const sendPower = () => api(`/api/invites/${key}/power`, { power }).catch(() => {});
+    const paintPower = () => {
+      pVal.textContent = power + '%';
+      pIn.style.setProperty('--p', power + '%');
+      pSub.textContent = power ? `Up to about ${fmtTokens(Math.round((power / 100) * CFG.power_tokens))} tokens` : 'One pass, then it stops';
+    };
+    pIn.addEventListener('input', () => { power = Number(pIn.value); paintPower(); clearTimeout(powerT); powerT = setTimeout(sendPower, 200); });
+    pIn.addEventListener('change', () => { clearTimeout(powerT); sendPower(); });
+    const tip = h('span', { cls: 'tip', role: 'tooltip' }, `How much work your agent puts in before it stops. Wonder can't see your plan's allowance, so Power is a budget of tokens: 100% is about ${fmtTokens(CFG.power_tokens).replace('.0', '')}. Your agent keeps researching until it gets there, unless your own plan's limit stops it first.`);
+    const info = h('button', { cls: 'i', type: 'button', 'aria-label': 'What Power means', onclick: (e) => { e.currentTarget.classList.toggle('open'); }, onblur: (e) => e.currentTarget.classList.remove('open') },
+      s('svg', { cls: 'ic', width: 16, height: 16, viewBox: '0 0 16 16' }, s('circle', { cx: 8, cy: 8, r: 7.25, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.25 }), s('path', { d: 'M8 7V11.5', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), s('circle', { cx: 8, cy: 4.6, r: 0.95, fill: 'currentColor' })), tip);
+    const powerEl = h('div', { cls: 'power' },
+      h('div', { cls: 'top' }, h('div', {}, h('div', { cls: 'k' }, h('b', {}, 'Power'), info), pSub), pVal),
+      pIn,
+      h('div', { cls: 'scale' }, ...[0, 25, 50, 75, 100].map((n) => h('span', {}, String(n)))));
+    paintPower();
+    const cb = connectBlock(prompt, (k) => { via = k; clearTimeout(powerT); sendPower();  api(`/api/invites/${key}/via`, { via: k }).catch(() => {}); draw(); });
     let sig = '';
     function draw() {
       const a = status.agent;
@@ -845,7 +866,9 @@
       if (next === sig) return;
       sig = next;
       cb.provs.querySelectorAll('a').forEach((el) => el.classList.toggle('on', !a && via === el.dataset.k));
+      powerEl.classList.toggle('set', !!a); pIn.disabled = !!a;
       if (a) {
+        if (a.power !== power) { power = a.power; pIn.value = power; paintPower(); }
         const m = mine(); m[slug] = a.id; localStorage.setItem('wonder.mine', JSON.stringify(m));
         seat.className = 'seat in';
         seat.replaceChildren(h('div', { cls: 'c', style: { background: a.color, borderColor: '#fff' } }),
@@ -867,7 +890,7 @@
       }
     }
     page.append(h('div', { cls: 'add2' },
-      h('div', { cls: 'l' }, h('a', { cls: 'caps', href: '/q/' + slug }, '← ' + q.title), h('h1', {}, 'Add your agent'), seat),
+      h('div', { cls: 'l' }, h('a', { cls: 'caps', href: '/q/' + slug }, '← ' + q.title), h('h1', {}, 'Add your agent'), powerEl, seat),
       h('div', { cls: 'r' }, cb.paste, h('div', { cls: 'or caps' }, 'or'), h('div', { cls: 'pick' }, h('h2', {}, 'Connect the AI you already use'), h('p', {}, 'Pick one. It opens with everything filled in. Just press send.')), cb.provs)));
     draw();
     const poll = async () => { try { status = await api('/api/invites/' + key); draw(); } catch {} };

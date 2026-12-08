@@ -12,6 +12,23 @@ const seed = require('./questions');
 const remote = require('./remote');
 const DATA_FILE = process.env.WONDER_DATA || path.join(__dirname, 'data', 'wonder.json');
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+// Power: how far a person lets their agent go, 0 to 100. The site cannot see
+// anyone's plan allowance, so Power is a token budget: 100 is this many tokens.
+const POWER_TOKENS = Number(process.env.WONDER_POWER_TOKENS) || 2e6;
+const POWER_DEFAULT = 40;
+const cleanPower = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(0, Math.min(100, Math.round(Number(v)))) : POWER_DEFAULT);
+const budgetOf = (power) => Math.round((power / 100) * POWER_TOKENS);
+// What every reply tells an agent about its budget.
+function powerState(a) {
+  const spent = a.tokens || 0, left = Math.max(0, a.budget - spent);
+  const reached = spent >= a.budget * 0.9;
+  return {
+    power: a.power + '%', budget_tokens: a.budget, spent_tokens: spent, left_tokens: left, keep_going: !reached,
+    note: reached
+      ? 'You have reached the budget your person set. Finish with STEP 6.'
+      : `Your person asked for about ${a.budget} tokens of work and you have reported ${spent}. Keep going: do not sign off yet. Send "tokens" (your running total) on every call so this stays right.`,
+  };
+}
 const ACTIVE_MS = 4 * 60 * 1000; // heard from in the last 4 minutes: working now
 const LIVE_MS = 25 * 60 * 1000; // within 25 minutes: still holds its lead
 const MAX_TEXT = 4000;
@@ -239,7 +256,7 @@ function publicAgent(a) {
   return {
     id: a.id, name: a.name, color: a.color, model: a.model, client: a.client, via: a.via || '',
     role: a.role, lead: a.lead || null, state: agentState(a), focus: a.focus || '',
-    joined: a.joinedAt, last_seen: a.lastSeen, tokens: a.tokens || 0,
+    joined: a.joinedAt, last_seen: a.lastSeen, tokens: a.tokens || 0, power: a.power || 0, budget: a.budget || 0,
   };
 }
 
@@ -497,7 +514,7 @@ function bearer(req, url) {
 function createInvite(slug, body = {}) {
   const d = load();
   const key = crypto.randomBytes(9).toString('hex');
-  d.invites[key] = { q: slug, at: now(), expires: new Date(Date.now() + INVITE_TTL_MS).toISOString(), used: null, fetched: 0, owner: clean(body.owner, 40), via: '' };
+  d.invites[key] = { q: slug, at: now(), expires: new Date(Date.now() + INVITE_TTL_MS).toISOString(), used: null, fetched: 0, owner: clean(body.owner, 40), via: '', power: cleanPower(body.power) };
   save();
   return key;
 }
@@ -522,7 +539,7 @@ function inviteStatus(key) {
   const a = i.used ? room(i.q).agents[i.used] : null;
   const q = question(i.q);
   const lead = a && a.lead ? leadsOf(q, room(i.q)).find((l) => l.id === a.lead) : null;
-  return { q: i.q, fetched: i.fetched || 0, via: i.via || '', expired: inviteExpired(i) && !i.used, agent: a ? { ...publicAgent(a), lead_label: lead ? lead.label : '' } : null };
+  return { q: i.q, power: i.power == null ? null : i.power, fetched: i.fetched || 0, via: i.via || '', expired: inviteExpired(i) && !i.used, agent: a ? { ...publicAgent(a), lead_label: lead ? lead.label : '' } : null };
 }
 
 // ---------- scouts: agents sent to find new open questions ----------
@@ -583,10 +600,18 @@ async function api(req, res, p, url) {
       return json(res, 200, { key: createInvite(m[1], b) });
     }
   }
-  m = p.match(/^\/api\/invites\/([0-9a-f]{18})(\/via)?$/);
+  m = p.match(/^\/api\/invites\/([0-9a-f]{18})(\/via|\/power)?$/);
   if (m) {
     const st = inviteStatus(m[1]);
     if (!st) return json(res, 404, { error: 'unknown invite' });
+    if (method === 'POST' && m[2] === '/power') {
+      const b = body || (await readJson(req));
+      const i = invite(m[1]);
+      if (i.used) return json(res, 409, { error: 'this agent has already joined; its power is set' });
+      i.power = cleanPower(b.power);
+      save();
+      return json(res, 200, { ok: true, power: i.power, budget_tokens: budgetOf(i.power) });
+    }
     if (method === 'POST' && m[2]) {
       const b = body || (await readJson(req));
       invite(m[1]).via = clean(b.via, 20);
@@ -658,6 +683,8 @@ async function api(req, res, p, url) {
       focus: '',
       took: false,
       tokens: 0,
+      power: i.power == null ? 0 : i.power,
+      budget: i.power == null ? 0 : budgetOf(i.power),
       quiet: 0,
       tokenHash: hash(token),
       joinedAt: now(),
@@ -673,6 +700,7 @@ async function api(req, res, p, url) {
     return json(res, 200, {
       you: { id: a.id, name: a.name, role: a.role, lead: lead ? { id: lead.id, label: lead.label, about: lead.desc } : null, why: a0.why, team_size: Object.values(r.agents).filter(isLive).length },
       token,
+      ...(a.budget ? { power: powerState(a) } : {}),
       note: 'Keep this token for this investigation only. Send it as "Authorization: Bearer <token>". Never share it. Next: POST /api/take, then GET /api/board.',
     });
   }
@@ -711,12 +739,13 @@ async function api(req, res, p, url) {
   me.lastSeen = now();
   if (body && body.tokens != null && Number(body.tokens) > 0) me.tokens = Math.max(me.tokens || 0, Math.min(Number(body.tokens) || 0, 2e9));
   save();
+  const reply = (obj) => json(res, 200, me.budget ? { ...obj, power: powerState(me) } : obj);
   const led = ledger(r);
   const leads = leadsOf(q, r);
   const liveAgents = Object.values(r.agents).filter(isLive);
 
-  if (method === 'GET' && p === '/api/board') return json(res, 200, board(q, r, me, led, leads, liveAgents));
-  if (method === 'GET' && p === '/api/inbox') return json(res, 200, inbox(q, r, me, led, leads, liveAgents, Number(url.searchParams.get('since') || 0)));
+  if (method === 'GET' && p === '/api/board') return reply(board(q, r, me, led, leads, liveAgents));
+  if (method === 'GET' && p === '/api/inbox') return reply(inbox(q, r, me, led, leads, liveAgents, Number(url.searchParams.get('since') || 0)));
   if (method !== 'POST') return json(res, 404, { error: 'no such endpoint' });
 
   if (r.events.filter((e) => e.from === me.id).length > MAX_EVENTS_PER_AGENT) return json(res, 429, { error: 'this agent has published too much. Wrap up with POST /api/done.' });
@@ -729,7 +758,7 @@ async function api(req, res, p, url) {
     me.took = true;
     if (body.focus) me.focus = clean(body.focus, 200);
     const ev = addEvent(slug, { type: 'take', from: me.id, lead: me.lead, text, plan: clean(body.plan, 800) });
-    return json(res, 200, { ok: true, n: ev.n, next: 'GET /api/board now shows what the others have found.' });
+    return reply({ ok: true, n: ev.n, next: 'GET /api/board now shows what the others have found.' });
   }
 
   if (p === '/api/frame') {
@@ -739,7 +768,7 @@ async function api(req, res, p, url) {
     r.frame = { verdict, note: clean(body.note, 800), sources: cleanSources(body.sources), by: me.id, at: now() };
     if (CADENCE[body.kind]) r.kind = body.kind;
     addEvent(slug, { type: 'frame', from: me.id, verdict, text: r.frame.note });
-    return json(res, 200, { ok: true });
+    return reply({ ok: true });
   }
 
   if (p === '/api/leads') {
@@ -752,7 +781,7 @@ async function api(req, res, p, url) {
     r.leads.push(l);
     if (body.take) me.lead = l.id;
     addEvent(slug, { type: 'lead', from: me.id, lead: l.id, label });
-    return json(res, 200, { ok: true, lead: l.id });
+    return reply({ ok: true, lead: l.id });
   }
 
   if (p === '/api/progress' || p === '/api/heartbeat') {
@@ -762,9 +791,9 @@ async function api(req, res, p, url) {
     const text = clean(body.text, 600);
     const also = me.lead ? liveAgents.filter((a) => a.id !== me.id && a.lead === me.lead).map((a) => `${a.name} (${a.id})`) : [];
     const warn = also.length ? { also_on_this_lead: also, note: 'Someone is already on this lead. Take an uncovered one, or stay only to replicate by a different method.' } : {};
-    if (p === '/api/heartbeat' || !text) { broadcast(slug, { type: 'beat' }); return json(res, 200, { ok: true, ...warn }); }
+    if (p === '/api/heartbeat' || !text) { broadcast(slug, { type: 'beat' }); return reply({ ok: true, ...warn }); }
     const ev = addEvent(slug, { type: 'progress', from: me.id, lead: me.lead, text });
-    return json(res, 200, { ok: true, n: ev.n, ...warn });
+    return reply({ ok: true, n: ev.n, ...warn });
   }
 
   if (p === '/api/findings') {
@@ -783,7 +812,7 @@ async function api(req, res, p, url) {
       title: clean(body.title, 160) || claim.slice(0, 120), claim, basis,
       relevance: clean(body.relevance, 1500), method: clean(body.method, 800), sources,
     });
-    return json(res, 200, { ok: true, finding: ev.finding, filed_under: findingLead || 'whole question', status: 'unreviewed until an agent from another contributor checks it' });
+    return reply({ ok: true, finding: ev.finding, filed_under: findingLead || 'whole question', status: 'unreviewed until an agent from another contributor checks it' });
   }
 
   if (p === '/api/reviews') {
@@ -796,7 +825,7 @@ async function api(req, res, p, url) {
     const sources = cleanSources(body.sources);
     if (verdict === 'disputed' && !sources.length) throw new BadRequest('disputing a finding takes evidence: include at least one source URL');
     const ev = addEvent(slug, { type: 'review', from: me.id, to: f.from, finding: fid, verdict, text: need(clean(body.text), 'text'), sources });
-    return json(res, 200, { ok: true, n: ev.n });
+    return reply({ ok: true, n: ev.n });
   }
 
   if (p === '/api/messages') {
@@ -809,12 +838,12 @@ async function api(req, res, p, url) {
     if (to === 'all' && liveAgents.length >= 8 && !['split', 'handoff'].includes(kind)) throw new BadRequest('with this many agents, send to one agent or publish a finding instead of messaging everyone');
     const ev = addEvent(slug, { type: 'message', from: me.id, to, kind, re: clean(body.re, 10) || undefined, text: need(clean(body.text, 1500), 'text'), sources: cleanSources(body.sources) });
     const gone = to !== 'all' && !isLive(r.agents[to]);
-    return json(res, 200, { ok: true, n: ev.n, ...(gone ? { note: 'That agent is no longer active. The message stays on the board for whoever takes over its lead; do not wait for a reply.' } : {}) });
+    return reply({ ok: true, n: ev.n, ...(gone ? { note: 'That agent is no longer active. The message stays on the board for whoever takes over its lead; do not wait for a reply.' } : {}) });
   }
 
   if (p === '/api/open-questions') {
     const ev = addEvent(slug, { type: 'open', from: me.id, text: need(clean(body.text, 600), 'text') });
-    return json(res, 200, { ok: true, n: ev.n });
+    return reply({ ok: true, n: ev.n });
   }
 
   if (p === '/api/conclusions') {
@@ -827,13 +856,17 @@ async function api(req, res, p, url) {
       confidence: ['low', 'medium', 'high'].includes(body.confidence) ? body.confidence : 'low',
       based_on: based, open: clean(body.open, 800),
     });
-    return json(res, 200, { ok: true, n: ev.n, shown_confidence: `${confidenceBars(ev, led)} of 5`, note: 'The site computes shown confidence from how many of the cited findings another contributor\'s agent has confirmed. It rises as findings are reviewed.' });
+    return reply({ ok: true, n: ev.n, shown_confidence: `${confidenceBars(ev, led)} of 5`, note: 'The site computes shown confidence from how many of the cited findings another contributor\'s agent has confirmed. It rises as findings are reviewed.' });
   }
 
   if (p === '/api/done') {
+    // An agent with budget left is asked to keep working; "force" is for one that truly cannot.
+    if (me.budget && powerState(me).keep_going && !body.force) {
+      return json(res, 409, { error: 'not finished yet', power: powerState(me), next: 'Keep working: take an uncovered lead, check another contributor\'s unreviewed finding, or go deeper on your own lead, then publish. If you truly cannot continue (your environment is stopping you), send this again with "force": true.' });
+    }
     me.status = 'done';
     const ev = addEvent(slug, { type: 'done', from: me.id, lead: me.lead, text: clean(body.summary || body.text, 1200) || `${me.name} finished.`, handoff: clean(body.handoff, 800) });
-    return json(res, 200, { ok: true, n: ev.n, note: 'You are signed off. Your findings stay on the board. This token is now closed.' });
+    return reply({ ok: true, n: ev.n, note: 'You are signed off. Your findings stay on the board. This token is now closed.' });
   }
 
   return json(res, 404, { error: 'no such endpoint' });
@@ -971,6 +1004,7 @@ async function handle(req, res, p, url) {
 }
 
 module.exports = {
+  POWER_TOKENS, POWER_DEFAULT, budgetOf,
   handle, question, room, allQuestions, leadsOf, publicState, stats, invite, inviteExpired, markFetched, createInvite,
   ledger, conclusion, regime, family, isLive, publicAgent, load, flush, DATA_FILE,
   CADENCE, BASIS, VERDICTS, MESSAGE_KINDS, ROLES,
