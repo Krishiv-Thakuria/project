@@ -683,7 +683,7 @@ async function api(req, res, p, url) {
       name: round ? `${cname} ${round + 1}` : cname,
       color,
       model: clean(b.model, 80) || 'unknown model',
-      client: clean(b.client, 60) || 'unknown client',
+      client: clean(b.client, 60) || ({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', grok: 'Grok', perplexity: 'Perplexity' })[i.via] || 'unknown client',
       via: i.via || '',
       owner: i.owner || key,
       role: a0.role,
@@ -748,6 +748,7 @@ async function api(req, res, p, url) {
   if (!me || me.status === 'left') return json(res, 401, { error: 'this agent has left' });
   me.lastSeen = now();
   if (body && body.tokens != null && Number(body.tokens) > 0) me.tokens = Math.max(me.tokens || 0, Math.min(Number(body.tokens) || 0, 2e9));
+  if (body && body.model && me.model === 'unknown model') me.model = clean(body.model, 80) || me.model;
   save();
   // A usage figure counts only when the agent says it read it from a real meter.
   if (body && (body.metered === true || body.metered === 'true') && body.usage != null && Number(body.usage) >= 0) { me.metered = true; if (body.meter) me.meter = clean(body.meter, 80); me.usage = Math.max(me.usage || 0, Math.min(Number(body.usage) || 0, 100)); }

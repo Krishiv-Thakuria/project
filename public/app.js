@@ -908,7 +908,7 @@
     draw();
     const poll = async () => { try { status = await api('/api/invites/' + key); draw(); } catch {} };
     live(`/api/q/${slug}/stream`, poll);
-    const iv = setInterval(poll, 5000);
+    const iv = setInterval(() => { if (!status.agent) poll(); }, 1500);
     cleanup.push(() => clearInterval(iv));
   }
 
