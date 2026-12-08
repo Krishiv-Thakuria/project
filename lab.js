@@ -17,7 +17,7 @@ const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 // plan's meter and most agents cannot either, so the site keeps time: a full
 // plan window is taken as this many minutes of steady work, and an agent's
 // own figure only counts when it says it comes from a real meter.
-const POWER_DEFAULT = 40;
+const POWER_DEFAULT = 25;
 const POWER_WINDOW_MIN = Number(process.env.WONDER_POWER_WINDOW_MIN) || 375;
 const cleanPower = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(0, Math.min(100, Math.round(Number(v)))) : POWER_DEFAULT);
 const powerMinutes = (power) => Math.round((power / 100) * POWER_WINDOW_MIN);
