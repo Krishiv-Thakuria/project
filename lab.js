@@ -933,7 +933,8 @@ function inbox(q, r, me, led, leads, liveAgents, since) {
 
 function stream(req, res, slug) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-  res.write('retry: 4000\n\n');
+  // Some proxies and tunnels hold small chunks back; a padded comment gets the stream flowing.
+  res.write(`:${' '.repeat(2048)}\nretry: 4000\n\ndata: {"type":"ping"}\n\n`);
   const c = { res, slug };
   clients.add(c);
   const ping = setInterval(() => { try { res.write('data: {"type":"ping"}\n\n'); } catch {} }, 20000);

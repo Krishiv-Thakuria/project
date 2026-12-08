@@ -121,11 +121,14 @@
   });
   window.addEventListener('popstate', render);
   const on = (target, ev, fn, o) => { target.addEventListener(ev, fn, o); cleanup.push(() => target.removeEventListener(ev, fn, o)); };
-  function live(path, fn) {
+  // Live updates come over a stream. Some tunnels and proxies hold streams
+  // back, so when nothing has arrived for a while we ask again on a timer.
+  function live(path, fn, everyMs = 20000) {
     const es = new EventSource(path);
-    let t = null;
-    es.onmessage = (e) => { const d = JSON.parse(e.data); if (d.type === 'ping') return; clearTimeout(t); t = setTimeout(() => fn(d), 250); };
-    cleanup.push(() => { es.close(); clearTimeout(t); });
+    let t = null, heard = 0;
+    es.onmessage = (e) => { heard = Date.now(); const d = JSON.parse(e.data); if (d.type === 'ping') return; clearTimeout(t); t = setTimeout(() => fn(d), 250); };
+    const iv = setInterval(() => { if (Date.now() - heard > 30000 && !document.hidden) fn({ type: 'poll' }); }, everyMs);
+    cleanup.push(() => { es.close(); clearTimeout(t); clearInterval(iv); });
   }
 
   let currentView = null;
@@ -497,7 +500,7 @@
       }
       setFoot(); tick();
     }
-    live('/api/stream', (d) => { if (d.type !== 'beat' && d.type !== 'scout' && d.type !== 'invite') refresh(); });
+    live('/api/stream', (d) => { if (d.type !== 'beat' && d.type !== 'scout' && d.type !== 'invite') refresh(); }, 15000);
     const iv = setInterval(refresh, 60000);
     cleanup.push(() => { clearInterval(iv); cancelAnimationFrame(raf); });
 
@@ -538,7 +541,7 @@
       h('div', { cls: 'lhead caps' }, h('span', {}), h('span', {}, 'Question'), h('span', {}, 'Space'), h('span', {}, 'Agents now'), h('span', {}, 'Findings'), h('span', {})),
       rowsEl)));
     draw();
-    live('/api/stream', async (d) => { if (d.type === 'beat') return; await loadQuestions().catch(() => {}); setSub(); draw(); });
+    live('/api/stream', async (d) => { if (d.type === 'beat') return; await loadQuestions().catch(() => {}); setSub(); draw(); }, 15000);
   }
 
   // ---------- a question: resting, or live in orbit ----------
@@ -546,10 +549,17 @@
     const host = h('div', {});
     app.append(host, nav());
     let st = null, record = null, recordFilter = null, tip = null;
+    let lastSig = '';
     const me = () => mine()[slug];
 
     async function load() {
-      try { st = await api('/api/q/' + slug); } catch { return notFoundHere(); }
+      let next;
+      try { next = await api('/api/q/' + slug); } catch { return st ? null : notFoundHere(); }
+      // Nothing new: leave the page alone so it does not flicker.
+      const sig = JSON.stringify([next.latest, next.stats.findings, next.agents.map((a) => [a.id, a.state, a.lead, a.focus]), next.conclusion && next.conclusion.at, next.findings.map((f) => f.status)]);
+      if (st && sig === lastSig) return;
+      lastSig = sig;
+      st = next;
       document.title = st.question.title + ' · Wonder';
       draw();
     }
@@ -748,7 +758,7 @@
 
     on(window, 'resize', () => st && st.agents.length && drawOrbit());
     on(window, 'keydown', (e) => { if (e.key === 'Escape' && record) { record = null; const el = app.querySelector('.record'); el && el.remove(); } });
-    live(`/api/q/${slug}/stream`, load);
+    live(`/api/q/${slug}/stream`, load, 6000);
     const iv = setInterval(load, 45000);
     cleanup.push(() => clearInterval(iv));
     load();
@@ -951,7 +961,7 @@
         st.note && on_ ? h('div', { cls: 'now' }, h('span', { cls: 'caps' }, 'Right now'), h('div', {}, h('span', { cls: 'dot', style: { background: st.color } }), h('span', {}, h('b', {}, st.name), ' ', st.note))) : null,
         h('div', { cls: 'stop' }, on_ ? [h('span', {}, 'You can leave. We’ll keep what it finds', h('br', {}), 'at this address.'), h('button', { cls: 'btn', onclick: async () => { await api(`/api/scouts/${key}/stop`, {}); load(); } }, 'Stop searching')] : h('a', { cls: 'btn', href: '/ask' }, 'Search again →'))));
     }
-    live('/api/stream', (d) => { if (d.type === 'scout' && d.key === key) load(); });
+    live('/api/stream', (d) => { if ((d.type === 'scout' && d.key === key) || d.type === 'poll') load(); }, 5000);
     const iv = setInterval(load, 8000);
     cleanup.push(() => clearInterval(iv));
     load();
