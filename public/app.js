@@ -215,12 +215,17 @@
     const CW = 680, CH = 400;
     const WW = cols * CW, WH = rows * CH;
     const field = h('div', { cls: 'field' });
+    // The questions drawing the most tokens and agents are drawn largest.
+    const maxTok = () => Math.max(1, ...S.questions.map((q) => q.tokens || 0));
+    const weight = (q) => clamp(0.65 * (q.tokens ? Math.log(1 + q.tokens) / Math.log(1 + maxTok()) : 0) + 0.35 * Math.min(1, Math.sqrt(q.agents_now) / 3), 0, 1);
+    const baseOf = (q) => 92 + rng('s:' + q.slug)() * 22 + 120 * weight(q);
     const first = !sessionStorage.getItem('wonder.seen');
     sessionStorage.setItem('wonder.seen', '1');
     const items = qs.map((q, i) => {
       const r = rng('p:' + q.slug);
       const col = i % cols, row = Math.floor(i / cols);
-      const base = 104 + r() * 56 + Math.min(70, 26 * Math.sqrt(q.agents_now + 0.3 * q.agents_total));
+      r(); // keeps every question where it was
+      const base = baseOf(q);
       const cv = cluster(q, 560);
       const meta = h('div', { cls: 'm caps' });
       const el = h('a', { cls: 'q', href: '/?open=' + q.slug, draggable: 'false', style: { '--d': (first ? 0.25 + r() * 0.9 : r() * 0.25) + 's', '--bd': -r() * 9 + 's' } },
@@ -236,8 +241,12 @@
     const start = featured && featured.q.agents_now ? featured : items.find((it) => it.q.slug === 'what-does-the-voynich-manuscript-say') || items[0];
     const CAMX = () => (innerWidth < 760 ? 0 : 190);
     let EYE = innerWidth < 760 ? 0 : 170;
-    const cam = { x: start.x + CAMX(), y: start.y, z: 1 };
-    let vw = innerWidth, vh = innerHeight, minZ = 0.5, focus = null, raf = 0, vel = null, anim = null, paused = false;
+    // The resting view shows a handful of questions at once and reads as 100%.
+    const Z0 = innerWidth < 760 ? 1 : 0.73;
+    const maxZ = Math.min(1.6, Z0 * 2);
+    const cam = { x: start.x + CAMX(), y: start.y, z: Z0 };
+    let vw = innerWidth, vh = innerHeight, minZ = 0.4, focus = null, raf = 0, vel = null, anim = null, paused = false;
+    let pend = null, pendT = 0, pendTimer = 0;
     const wrapD = (d, span) => ((((d + span / 2) % span) + span) % span) - span / 2;
 
     function frame() {
@@ -277,10 +286,10 @@
         const size = narrow ? 300 : it === focus ? clamp(it.base * 1.7, 250, 330) : it.base;
         it.el.style.transform = `translate3d(${(px - size / 2).toFixed(1)}px,${py.toFixed(1)}px,0) translateY(-50%) rotateY(${(-nx * 7).toFixed(2)}deg) rotateX(${(ny * 5).toFixed(2)}deg) scale(${sc.toFixed(4)})`;
         // Chromatic aberration: sharp in the middle, split and soft at the rim.
-        const a = Math.round(smooth(0.62, 1.3, r) * 20) / 20;
+        const a = Math.round(smooth(0.62, 1.3, r) * 10) / 10;
         const fade = clamp((WW / 2 - Math.abs(dx)) / 160, 0, 1) * clamp((WH / 2 - Math.abs(dy)) / 100, 0, 1);
         const op = Math.round(fade * (1 - 0.35 * a) * 50) / 50;
-        const key = a + ':' + Math.round(Math.atan2(fy, fx) * 6);
+        const key = a + ':' + Math.round(Math.atan2(fy, fx) * 3);
         if (key !== it.last.key) {
           it.last.key = key;
           const ux = (fx / (r || 1)) * a, uy = (fy / (r || 1)) * a;
@@ -295,21 +304,31 @@
         }
         if (op !== it.last.op) { it.el.style.opacity = op; it.last.op = op; }
       }
-      if (best !== focus && !paused) {
-        if (focus) { focus.el.classList.remove('focus'); setSize(focus); }
-        focus = best;
-        focus.el.classList.add('focus'); setSize(focus);
-        spacesEl.querySelectorAll('button[data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === focus.q.space));
-        tick();
-      }
+      // Zoomed far out nothing is enlarged, so size shows only where the work is.
+      // Otherwise the centre question grows, but only once the eye rests on it:
+      // resizing on every pass is what made fast panning stutter.
+      const want = cam.z < Z0 * 0.82 ? null : best;
+      if (want !== focus && !paused) {
+        const now = performance.now();
+        if (want !== pend) { pend = want; pendT = now; clearTimeout(pendTimer); pendTimer = setTimeout(tick, 150); }
+        else if (now - pendT >= 140) {
+          const old = focus;
+          focus = want;
+          if (old) { old.el.classList.remove('focus'); setSize(old); }
+          if (focus) { focus.el.classList.add('focus'); setSize(focus); }
+          spacesEl.querySelectorAll('button[data-s]').forEach((b) => b.classList.toggle('on', !!focus && b.dataset.s === focus.q.space));
+          tick();
+        }
+      } else pend = focus;
       drawMini();
-      zoomEl.textContent = Math.round(cam.z * 100) + '%';
+      zoomEl.textContent = Math.round((cam.z / Z0) * 100) + '%';
       if (anim || vel) tick();
     }
     const setSize = (it) => {
       const size = it === focus ? clamp(it.base * 1.7, 250, 330) : it.base;
       const small = innerWidth < 760;
       it.el.style.setProperty('--size', (small ? Math.min(size, 220) : size) + 'px'); it.el.style.setProperty('--half', (small ? 150 : size / 2) + 'px');
+      it.el.style.setProperty('--fs', (19 + 9 * weight(it.q)).toFixed(1) + 'px');
     };
     const tick = () => { if (!raf) raf = requestAnimationFrame(frame); };
     function fly(x, y, zTo, dur = 900, done) {
@@ -317,7 +336,7 @@
       anim = { x0: cam.x, y0: cam.y, z0: cam.z, dx: wrapD(x - cam.x, WW), dy: wrapD(y - cam.y, WH), z1: zTo == null ? cam.z : zTo, t0: performance.now(), dur, done };
       tick();
     }
-    const flyTo = (it, done) => fly(it.x + CAMX(), it.y, Math.max(cam.z, 1), 900, done);
+    const flyTo = (it, done) => fly(it.x + CAMX(), it.y, Math.max(cam.z, Z0), 900, done);
 
     // drag, wheel, pinch, keys
     let drag = null;
@@ -332,7 +351,7 @@
     on(window, 'pointermove', (e) => {
       if (!drag || !pts.has(e.pointerId)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size === 2 && drag.pinch) { cam.z = clamp(drag.z * (pinchDist() / drag.pinch), minZ, 1.6); drag.moved = 99; return tick(); }
+      if (pts.size === 2 && drag.pinch) { cam.z = clamp(drag.z * (pinchDist() / drag.pinch), minZ, maxZ); drag.moved = 99; return tick(); }
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.moved += Math.abs(dx) + Math.abs(dy);
       if (drag.moved > 5) { field.classList.add('dragging'); try { field.setPointerCapture(e.pointerId); } catch {} }
@@ -358,7 +377,7 @@
       e.preventDefault();
       anim = null; vel = null;
       if (e.ctrlKey || e.metaKey) {
-        const z0 = cam.z, z1 = clamp(z0 * Math.exp(-e.deltaY * 0.01), minZ, 1.6);
+        const z0 = cam.z, z1 = clamp(z0 * Math.exp(-e.deltaY * 0.01), minZ, maxZ);
         const mx = e.clientX - vw / 2, my = e.clientY - vh / 2;
         cam.x += mx / z0 - mx / z1; cam.y += my / z0 - my / z1; cam.z = z1;
       } else { cam.x += e.deltaX / cam.z; cam.y += e.deltaY / cam.z; }
@@ -374,8 +393,8 @@
       if (e.key === '-') zoomBy(0.8);
       if (e.key === 'Enter' && focus) go('/?open=' + focus.q.slug);
     });
-    const zoomBy = (f) => fly(cam.x, cam.y, clamp(cam.z * f, minZ, 1.6), 350);
-    const resize = () => { vw = innerWidth; vh = innerHeight; EYE = vw < 760 ? 0 : 170; items.forEach(setSize); minZ = clamp(Math.max(vw / (WW - 200), vh / (WH - 120)), 0.3, 1); cam.z = Math.max(cam.z, minZ); tick(); };
+    const zoomBy = (f) => fly(cam.x, cam.y, clamp(cam.z * f, minZ, maxZ), 350);
+    const resize = () => { vw = innerWidth; vh = innerHeight; EYE = vw < 760 ? 0 : 170; items.forEach(setSize); minZ = clamp(0.8 * Math.min(vw / (WW + 120), vh / (WH + 160)), 0.2, Z0); cam.z = Math.max(cam.z, minZ); tick(); };
     on(window, 'resize', resize);
 
     // chrome over the canvas
@@ -503,7 +522,7 @@
         if (!nq) continue;
         const changed = nq.agents_total !== it.q.agents_total || nq.colors.join() !== it.q.colors.join();
         it.q = nq;
-        it.base = 104 + rng('p:' + nq.slug)() * 56 + Math.min(70, 26 * Math.sqrt(nq.agents_now + 0.3 * nq.agents_total));
+        it.base = baseOf(nq);
         setMeta(it); setSize(it);
         if (changed) paintCluster(it.cv, nq.slug, 560, { colors: nq.agents_total ? nq.colors : null });
       }
@@ -511,7 +530,7 @@
     }
     live('/api/stream', (d) => { if (d.type !== 'beat' && d.type !== 'scout' && d.type !== 'invite') refresh(); }, 15000);
     const iv = setInterval(refresh, 60000);
-    cleanup.push(() => { clearInterval(iv); cancelAnimationFrame(raf); });
+    cleanup.push(() => { clearInterval(iv); clearTimeout(pendTimer); cancelAnimationFrame(raf); });
 
     items.forEach(setSize);
     resize();
@@ -521,7 +540,7 @@
     else if (first) {
       // Open on the whole field, then settle into the middle of it.
       cam.z = minZ;
-      setTimeout(() => fly(cam.x, cam.y, 1, 2600), 500);
+      setTimeout(() => fly(cam.x, cam.y, Z0, 2600), 500);
     }
     frame();
   }
