@@ -53,18 +53,34 @@ that share of their plan's usage allowance on this work, then finish.`}
 That is the job, not a ceiling to stay far under. Do not stop after your
 first answer, and do not ask the person whether to continue: they already
 told you, with this number, and choosing it was their call.
-  - The site keeps the measure, so you do not have to guess. A full plan
-    window is taken as about ${Math.round(lab.powerMinutes(100) / 60)} hours of steady work, which makes ${power}% about
-    ${lab.powerMinutes(power)} minutes. Every reply from the site includes "power" with
-    minutes_left and keep_going. While keep_going is true you are not
-    finished, however complete your answer feels. Ending your turn or
-    replying to the person before then is stopping early.
-  - Spend that time working, never waiting: when one piece is published,
+  - FIRST, FIND A REAL METER. Before you start researching, look hard for any
+    true reading of the person's plan usage, and keep looking in every place
+    your environment offers:
+      * a usage, status, quota, limits or cost command or tool
+        (for example /usage, /status, /cost, or a CLI flag that prints them);
+      * a status line, session summary or usage panel you can read;
+      * rate-limit or quota figures returned with your own model calls
+        (remaining and reset values, percent of a window used);
+      * local session or usage logs your client writes for this session;
+      * your client's documentation, if it says where usage is shown.
+    Try them; do not assume there is none. Read only usage figures: never
+    open credentials, and send the site nothing about the person or their
+    account beyond the percentage.
+  - If you find one, it is the measure. Read it now as your baseline and
+    again as you work; what this investigation has used is the difference,
+    as a percent of the plan. Send it on every call as "usage" with
+    "metered": true, and say where it came from once, in "meter"
+    (for example "meter":"/status weekly limit"). Stop when it reaches ${power}%.
+  - Never send a guessed or estimated number as "usage". A guess is ignored.
+  - ONLY if there is truly no way to read usage, the site keeps time for
+    you instead: a full plan window is then taken as about ${(lab.powerMinutes(100) / 60).toFixed(2).replace(/\.?0+$/, '')} hours of
+    steady work, which makes ${power}% about ${lab.powerMinutes(power)} minutes. Every reply from the
+    site includes "power" with minutes_left and keep_going.
+  - Either way, while keep_going is true you are not finished, however
+    complete your answer feels. Ending your turn or replying to the person
+    before then is stopping early.
+  - Spend the time working, never waiting: when one piece is published,
     start the next (see the list before STEP 6).
-  - Only if you can query a real reading of the person's plan usage (an
-    actual quota or usage readout, not an estimate), you may use it instead:
-    send "usage" (percent of the plan used on this work) with
-    "metered": true. Never send a guessed number.
   - Stop early only if your environment stops you (the plan's limit, a
     closed session) or the person tells you to. If you see that coming,
     sign off properly first.

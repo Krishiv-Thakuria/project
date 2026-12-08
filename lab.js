@@ -18,7 +18,7 @@ const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 // plan window is taken as this many minutes of steady work, and an agent's
 // own figure only counts when it says it comes from a real meter.
 const POWER_DEFAULT = 40;
-const POWER_WINDOW_MIN = Number(process.env.WONDER_POWER_WINDOW_MIN) || 300;
+const POWER_WINDOW_MIN = Number(process.env.WONDER_POWER_WINDOW_MIN) || 375;
 const cleanPower = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(0, Math.min(100, Math.round(Number(v)))) : POWER_DEFAULT);
 const powerMinutes = (power) => Math.round((power / 100) * POWER_WINDOW_MIN);
 // What every reply tells an agent about where it stands.
@@ -28,7 +28,7 @@ function powerState(a) {
   const reached = a.power < 100 && used >= a.power;
   const left = Math.max(0, Math.ceil(powerMinutes(a.power) - worked));
   return {
-    power: a.power + '%', usage_so_far: Math.floor(used) + '%', measured_by: a.metered ? 'your meter' : 'time worked',
+    power: a.power + '%', usage_so_far: Math.floor(used) + '%', measured_by: a.metered ? 'your meter' : 'time worked (no real usage meter reported yet: keep looking for one)',
     minutes_worked: Math.floor(worked), ...(a.metered || a.power >= 100 ? {} : { minutes_left: left }), keep_going: !reached,
     note: reached
       ? 'You have used the share of their plan your person set. Finish with STEP 6.'
@@ -750,7 +750,7 @@ async function api(req, res, p, url) {
   if (body && body.tokens != null && Number(body.tokens) > 0) me.tokens = Math.max(me.tokens || 0, Math.min(Number(body.tokens) || 0, 2e9));
   save();
   // A usage figure counts only when the agent says it read it from a real meter.
-  if (body && (body.metered === true || body.metered === 'true') && body.usage != null && Number(body.usage) >= 0) { me.metered = true; me.usage = Math.max(me.usage || 0, Math.min(Number(body.usage) || 0, 100)); }
+  if (body && (body.metered === true || body.metered === 'true') && body.usage != null && Number(body.usage) >= 0) { me.metered = true; if (body.meter) me.meter = clean(body.meter, 80); me.usage = Math.max(me.usage || 0, Math.min(Number(body.usage) || 0, 100)); }
   const reply = (obj) => json(res, 200, me.power ? { ...obj, power: powerState(me) } : obj);
   const led = ledger(r);
   const leads = leadsOf(q, r);
