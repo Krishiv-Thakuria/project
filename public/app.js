@@ -252,10 +252,12 @@
     const lerp = (a, b, t) => a + (b - a) * t;
     const bound = () => {
       const xs = items.map((it) => it.x + CAMX()), ys = items.map((it) => it.y);
-      // Close in, the view can reach every question; far out it settles on the middle.
+      // Close in, the view can reach every question; far out it stays near the middle.
       const tx = Z0 > minZ ? clamp((Z0 - cam.z) / (Z0 - minZ), 0, 1) : 0, ty = tx;
-      cam.x = clamp(cam.x, lerp(Math.min(...xs), WW / 2, tx), lerp(Math.max(...xs), WW / 2, tx));
-      cam.y = clamp(cam.y, lerp(Math.min(...ys), WH / 2, ty), lerp(Math.max(...ys), WH / 2, ty));
+      // Even fully zoomed out there is some give, so the field never feels pinned.
+      const gx = WW * 0.15, gy = WH * 0.22;
+      cam.x = clamp(cam.x, lerp(Math.min(...xs), WW / 2 - gx, tx), lerp(Math.max(...xs), WW / 2 + gx, tx));
+      cam.y = clamp(cam.y, lerp(Math.min(...ys), WH / 2 - gy, ty), lerp(Math.max(...ys), WH / 2 + gy, ty));
     };
 
     function frame() {
