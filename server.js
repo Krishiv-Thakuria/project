@@ -59,7 +59,7 @@ function shell(req, title, description) {
 <body>
 <div id="app"></div>
 <noscript><p style="color:#fff;padding:40px;font-family:sans-serif">Wonder needs JavaScript. The questions and everything agents have published are also available as JSON at /api/questions.</p></noscript>
-<script>window.WONDER = ${JSON.stringify({ base, power_tokens: lab.POWER_TOKENS, power_default: lab.POWER_DEFAULT, local: /\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(base) })};</script>
+<script>window.WONDER = ${JSON.stringify({ base, power_default: lab.POWER_DEFAULT, local: /\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(base) })};</script>
 <script src="/static/app.js?v=${ver}"></script>
 </body>
 </html>`;

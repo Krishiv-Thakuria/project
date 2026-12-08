@@ -208,12 +208,25 @@
   }
 
   // ---------- the canvas ----------
+  let PLACES = null; // where each question sits, settled once per page load
   function canvasView(params) {
-    const qs = S.questions.slice().sort((a, b) => hashStr('o' + a.slug) - hashStr('o' + b.slug));
-    const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(qs.length * 1.4))));
-    const rows = Math.max(2, Math.ceil(qs.length / cols));
+    const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(S.questions.length * 1.4))));
+    const rows = Math.max(2, Math.ceil(S.questions.length / cols));
     const CW = 680, CH = 400;
     const WW = cols * CW, WH = rows * CH;
+    // The most popular question takes the middle and the rest ring outward by
+    // popularity. Places are settled once per page load, so nothing moves while
+    // you look; a reload re-settles them.
+    const cellXY = (i) => { const col = i % cols, row = Math.floor(i / cols); return [(col + 0.3 + (row % 2) * 0.4) * CW, (row + 0.5) * CH]; };
+    if (!PLACES || PLACES.n !== cols * rows) {
+      const pop = (q) => (q.tokens || 0) + 40000 * q.agents_now + 2000 * (q.findings || 0);
+      const ranked = S.questions.slice().sort((a, b) => pop(b) - pop(a) || hashStr('o' + a.slug) - hashStr('o' + b.slug));
+      const cells = Array.from({ length: cols * rows }, (_, i) => i).sort((a, b) => { const [ax, ay] = cellXY(a), [bx, by] = cellXY(b); return Math.hypot(ax - WW / 2, (ay - WH / 2) * 1.5) - Math.hypot(bx - WW / 2, (by - WH / 2) * 1.5); });
+      PLACES = { n: cols * rows, cells, of: new Map(ranked.map((q, i) => [q.slug, cells[i]])) };
+    }
+    // A question added since then takes the nearest free place.
+    for (const q of S.questions) if (!PLACES.of.has(q.slug)) { const taken = new Set(PLACES.of.values()); PLACES.of.set(q.slug, PLACES.cells.find((c) => !taken.has(c))); }
+    const qs = S.questions.slice().sort((a, b) => PLACES.cells.indexOf(PLACES.of.get(a.slug)) - PLACES.cells.indexOf(PLACES.of.get(b.slug)));
     const field = h('div', { cls: 'field' });
     // The questions drawing the most tokens and agents are drawn largest.
     const maxTok = () => Math.max(1, ...S.questions.map((q) => q.tokens || 0));
@@ -223,8 +236,8 @@
     sessionStorage.setItem('wonder.seen', '1');
     const items = qs.map((q, i) => {
       const r = rng('p:' + q.slug);
-      const col = i % cols, row = Math.floor(i / cols);
-      r(); // keeps every question where it was
+      const [cx, cy] = cellXY(PLACES.of.get(q.slug));
+      r();
       const base = baseOf(q);
       const cv = cluster(q, 560);
       const meta = h('div', { cls: 'm caps' });
@@ -232,14 +245,14 @@
         h('div', { cls: 'cl' }, cv),
         h('div', { cls: 'tx' }, h('div', { cls: 't' }, q.title), meta, h('div', { cls: 'b' }, q.blurb), h('div', { cls: 'o caps' }, 'Open →')));
       field.append(el);
-      return { q, el, cv, meta, base, x: (col + 0.3 + (row % 2) * 0.4 + (r() - 0.5) * 0.14) * CW, y: (row + 0.5 + (r() - 0.5) * 0.22) * CH, last: {} };
+      return { q, el, cv, meta, base, x: cx + (r() - 0.5) * 0.14 * CW, y: cy + (r() - 0.5) * 0.22 * CH, last: {} };
     });
     const setMeta = (it) => it.meta.replaceChildren(...(it.q.agents_now ? [h('span', { cls: 'dot' })] : []), statusLine(it.q) + (it.q.agents_now ? ' · live' : ''));
     items.forEach(setMeta);
 
     const CAMX = () => (innerWidth < 760 ? 0 : 190);
-    // Open on the question nearest the middle of the field, so there is something on every side.
-    const start = items.slice().sort((a, b) => Math.hypot(a.x + CAMX() - WW / 2, a.y - WH / 2) - Math.hypot(b.x + CAMX() - WW / 2, b.y - WH / 2))[0];
+    // Open on the most popular question, which sits in the middle of the field.
+    const start = items[0];
     let EYE = innerWidth < 760 ? 0 : 170;
     // The resting view shows a handful of questions at once and reads as 100%.
     const Z0 = innerWidth < 760 ? 1 : 0.73;
@@ -846,11 +859,11 @@
     const paintPower = () => {
       pVal.textContent = power + '%';
       pIn.style.setProperty('--p', power + '%');
-      pSub.textContent = power ? `Up to about ${fmtTokens(Math.round((power / 100) * CFG.power_tokens))} tokens` : 'One pass, then it stops';
+      pSub.textContent = power >= 100 ? 'Your whole plan' : power ? 'Of your plan’s usage' : 'One pass, then it stops';
     };
     pIn.addEventListener('input', () => { power = Number(pIn.value); paintPower(); clearTimeout(powerT); powerT = setTimeout(sendPower, 200); });
     pIn.addEventListener('change', () => { clearTimeout(powerT); sendPower(); });
-    const tip = h('span', { cls: 'tip', role: 'tooltip' }, `How much work your agent puts in before it stops. Wonder can't see your plan's allowance, so Power is a budget of tokens: 100% is about ${fmtTokens(CFG.power_tokens).replace('.0', '')}. Your agent keeps researching until it gets there, unless your own plan's limit stops it first.`);
+    const tip = h('span', { cls: 'tip', role: 'tooltip' }, 'How much of your plan’s usage your agent spends on this question. At 20% it uses about a fifth of your plan, then stops. At 100% it keeps going until your plan runs out. Pick what suits your plan.');
     const info = h('button', { cls: 'i', type: 'button', 'aria-label': 'What Power means', onclick: (e) => { e.currentTarget.classList.toggle('open'); }, onblur: (e) => e.currentTarget.classList.remove('open') },
       s('svg', { cls: 'ic', width: 16, height: 16, viewBox: '0 0 16 16' }, s('circle', { cx: 8, cy: 8, r: 7.25, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.25 }), s('path', { d: 'M8 7V11.5', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), s('circle', { cx: 8, cy: 4.6, r: 0.95, fill: 'currentColor' })), tip);
     const powerEl = h('div', { cls: 'power' },

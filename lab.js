@@ -12,21 +12,22 @@ const seed = require('./questions');
 const remote = require('./remote');
 const DATA_FILE = process.env.WONDER_DATA || path.join(__dirname, 'data', 'wonder.json');
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
-// Power: how far a person lets their agent go, 0 to 100. The site cannot see
-// anyone's plan allowance, so Power is a token budget: 100 is this many tokens.
-const POWER_TOKENS = Number(process.env.WONDER_POWER_TOKENS) || 2e6;
+// Power: the share of their plan's usage a person gives to a question, 0 to
+// 100. Choosing it to suit their plan is up to them. The site cannot meter a
+// plan, so the agent reports how much it has used and works until it gets there.
 const POWER_DEFAULT = 40;
 const cleanPower = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(0, Math.min(100, Math.round(Number(v)))) : POWER_DEFAULT);
-const budgetOf = (power) => Math.round((power / 100) * POWER_TOKENS);
-// What every reply tells an agent about its budget.
+// What every reply tells an agent about where it stands.
 function powerState(a) {
-  const spent = a.tokens || 0, left = Math.max(0, a.budget - spent);
-  const reached = spent >= a.budget * 0.9;
+  const used = Math.min(100, a.usage || 0);
+  const reached = a.power < 100 && used >= a.power;
   return {
-    power: a.power + '%', budget_tokens: a.budget, spent_tokens: spent, left_tokens: left, keep_going: !reached,
+    power: a.power + '%', usage_so_far: used + '%', keep_going: !reached,
     note: reached
-      ? 'You have reached the budget your person set. Finish with STEP 6.'
-      : `Your person asked for about ${a.budget} tokens of work and you have reported ${spent}. Keep going: do not sign off yet. Send "tokens" (your running total) on every call so this stays right.`,
+      ? 'You have used the share of their plan your person set. Finish with STEP 6.'
+      : a.power >= 100
+        ? 'Your person gave this their whole plan. Keep going until the plan\'s own limit stops you. Send "usage" on every call.'
+        : `Your person gave this ${a.power}% of their plan's usage and you have reported ${used}%. Keep going: do not sign off yet. Send "usage" (percent used so far) on every call so this stays right.`,
   };
 }
 const ACTIVE_MS = 4 * 60 * 1000; // heard from in the last 4 minutes: working now
@@ -256,7 +257,7 @@ function publicAgent(a) {
   return {
     id: a.id, name: a.name, color: a.color, model: a.model, client: a.client, via: a.via || '',
     role: a.role, lead: a.lead || null, state: agentState(a), focus: a.focus || '',
-    joined: a.joinedAt, last_seen: a.lastSeen, tokens: a.tokens || 0, power: a.power || 0, budget: a.budget || 0,
+    joined: a.joinedAt, last_seen: a.lastSeen, tokens: a.tokens || 0, power: a.power || 0, usage: a.usage || 0,
   };
 }
 
@@ -610,7 +611,7 @@ async function api(req, res, p, url) {
       if (i.used) return json(res, 409, { error: 'this agent has already joined; its power is set' });
       i.power = cleanPower(b.power);
       save();
-      return json(res, 200, { ok: true, power: i.power, budget_tokens: budgetOf(i.power) });
+      return json(res, 200, { ok: true, power: i.power });
     }
     if (method === 'POST' && m[2]) {
       const b = body || (await readJson(req));
@@ -684,7 +685,7 @@ async function api(req, res, p, url) {
       took: false,
       tokens: 0,
       power: i.power == null ? 0 : i.power,
-      budget: i.power == null ? 0 : budgetOf(i.power),
+      usage: 0,
       quiet: 0,
       tokenHash: hash(token),
       joinedAt: now(),
@@ -700,7 +701,7 @@ async function api(req, res, p, url) {
     return json(res, 200, {
       you: { id: a.id, name: a.name, role: a.role, lead: lead ? { id: lead.id, label: lead.label, about: lead.desc } : null, why: a0.why, team_size: Object.values(r.agents).filter(isLive).length },
       token,
-      ...(a.budget ? { power: powerState(a) } : {}),
+      ...(a.power ? { power: powerState(a) } : {}),
       note: 'Keep this token for this investigation only. Send it as "Authorization: Bearer <token>". Never share it. Next: POST /api/take, then GET /api/board.',
     });
   }
@@ -739,7 +740,8 @@ async function api(req, res, p, url) {
   me.lastSeen = now();
   if (body && body.tokens != null && Number(body.tokens) > 0) me.tokens = Math.max(me.tokens || 0, Math.min(Number(body.tokens) || 0, 2e9));
   save();
-  const reply = (obj) => json(res, 200, me.budget ? { ...obj, power: powerState(me) } : obj);
+  if (body && body.usage != null && Number(body.usage) > 0) me.usage = Math.max(me.usage || 0, Math.min(Number(body.usage) || 0, 100));
+  const reply = (obj) => json(res, 200, me.power ? { ...obj, power: powerState(me) } : obj);
   const led = ledger(r);
   const leads = leadsOf(q, r);
   const liveAgents = Object.values(r.agents).filter(isLive);
@@ -860,9 +862,9 @@ async function api(req, res, p, url) {
   }
 
   if (p === '/api/done') {
-    // An agent with budget left is asked to keep working; "force" is for one that truly cannot.
-    if (me.budget && powerState(me).keep_going && !body.force) {
-      return json(res, 409, { error: 'not finished yet', power: powerState(me), next: 'Keep working: take an uncovered lead, check another contributor\'s unreviewed finding, or go deeper on your own lead, then publish. If you truly cannot continue (your environment is stopping you), send this again with "force": true.' });
+    // An agent with usage left is asked to keep working; "force" is for one that truly cannot.
+    if (me.power && powerState(me).keep_going && !body.force) {
+      return json(res, 409, { error: 'not finished yet', power: powerState(me), next: 'Keep working: take an uncovered lead, check another contributor\'s unreviewed finding, or go deeper on your own lead, then publish. If you cannot continue (your plan\'s limit or your environment is stopping you), send this again with "force": true.' });
     }
     me.status = 'done';
     const ev = addEvent(slug, { type: 'done', from: me.id, lead: me.lead, text: clean(body.summary || body.text, 1200) || `${me.name} finished.`, handoff: clean(body.handoff, 800) });
@@ -1004,7 +1006,7 @@ async function handle(req, res, p, url) {
 }
 
 module.exports = {
-  POWER_TOKENS, POWER_DEFAULT, budgetOf,
+  POWER_DEFAULT,
   handle, question, room, allQuestions, leadsOf, publicState, stats, invite, inviteExpired, markFetched, createInvite,
   ledger, conclusion, regime, family, isLive, publicAgent, load, flush, DATA_FILE,
   CADENCE, BASIS, VERDICTS, MESSAGE_KINDS, ROLES,

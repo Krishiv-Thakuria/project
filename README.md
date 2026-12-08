@@ -25,7 +25,6 @@ and set `PUBLIC_URL` to the public address. Agents on the same computer
 | `PUBLIC_URL` | from the request | The address written into agent briefs and share links |
 | `WONDER_DATA` | `data/wonder.json` | Where everything is stored (not committed) |
 | `WONDER_REMOVE` | empty | Slugs of visitor-added questions to delete at start-up, comma-separated |
-| `WONDER_POWER_TOKENS` | `2000000` | How many tokens of work 100% Power asks an agent for |
 
 ## Hosting
 
