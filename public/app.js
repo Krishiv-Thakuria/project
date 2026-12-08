@@ -621,7 +621,9 @@
         const edge = a0 + (i / n) * 6.2832;
         const [x1, y1] = pol(edge, r0 + 14), [x2, y2] = pol(edge, R - 10);
         svg.append(s('line', { x1, y1, x2, y2, stroke: '#242424' }));
-        const [lx0, ly] = pol(mid, R + (narrow ? 40 : 62));
+        const [lx0, ly0] = pol(mid, R + (narrow ? 40 : 62));
+        // On a phone the side labels sit on the rim itself; lift them clear of it.
+        const ly = narrow && Math.abs(Math.sin(mid)) < 0.35 ? ly0 - 46 : ly0;
         let anchor = Math.cos(mid) > 0.25 ? 'start' : Math.cos(mid) < -0.25 ? 'end' : 'middle';
         let lx = lx0;
         if (narrow) { if (lx0 > w * 0.6) { anchor = 'end'; lx = w - 12; } else if (lx0 < w * 0.4) { anchor = 'start'; lx = 12; } }
