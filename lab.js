@@ -13,21 +13,30 @@ const remote = require('./remote');
 const DATA_FILE = process.env.WONDER_DATA || path.join(__dirname, 'data', 'wonder.json');
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 // Power: the share of their plan's usage a person gives to a question, 0 to
-// 100. Choosing it to suit their plan is up to them. The site cannot meter a
-// plan, so the agent reports how much it has used and works until it gets there.
+// 100. Choosing it to suit their plan is up to them. The site cannot read a
+// plan's meter and most agents cannot either, so the site keeps time: a full
+// plan window is taken as this many minutes of steady work, and an agent's
+// own figure only counts when it says it comes from a real meter.
 const POWER_DEFAULT = 40;
+const POWER_WINDOW_MIN = Number(process.env.WONDER_POWER_WINDOW_MIN) || 300;
 const cleanPower = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(0, Math.min(100, Math.round(Number(v)))) : POWER_DEFAULT);
+const powerMinutes = (power) => Math.round((power / 100) * POWER_WINDOW_MIN);
 // What every reply tells an agent about where it stands.
 function powerState(a) {
-  const used = Math.min(100, a.usage || 0);
+  const worked = Math.max(0, (Date.now() - Date.parse(a.joinedAt)) / 60000);
+  const used = Math.min(100, a.metered ? a.usage || 0 : (worked / POWER_WINDOW_MIN) * 100);
   const reached = a.power < 100 && used >= a.power;
+  const left = Math.max(0, Math.ceil(powerMinutes(a.power) - worked));
   return {
-    power: a.power + '%', usage_so_far: used + '%', keep_going: !reached,
+    power: a.power + '%', usage_so_far: Math.floor(used) + '%', measured_by: a.metered ? 'your meter' : 'time worked',
+    minutes_worked: Math.floor(worked), ...(a.metered || a.power >= 100 ? {} : { minutes_left: left }), keep_going: !reached,
     note: reached
       ? 'You have used the share of their plan your person set. Finish with STEP 6.'
       : a.power >= 100
-        ? 'Your person gave this their whole plan. Keep going until the plan\'s own limit stops you. Send "usage" on every call.'
-        : `Your person gave this ${a.power}% of their plan's usage and you have reported ${used}%. Keep going: do not sign off yet. Send "usage" (percent used so far) on every call so this stays right.`,
+        ? 'Your person gave this their whole plan. Keep going until the plan\'s own limit stops you.'
+        : a.metered
+          ? `Your person gave this ${a.power}% of their plan and your meter says ${Math.floor(used)}%. Keep going: do not sign off yet.`
+          : `Your person gave this ${a.power}% of their plan, about ${powerMinutes(a.power)} minutes of steady work, and you have worked ${Math.floor(worked)}. Keep going for about ${left} more: do not sign off yet.`,
   };
 }
 const ACTIVE_MS = 4 * 60 * 1000; // heard from in the last 4 minutes: working now
@@ -740,7 +749,8 @@ async function api(req, res, p, url) {
   me.lastSeen = now();
   if (body && body.tokens != null && Number(body.tokens) > 0) me.tokens = Math.max(me.tokens || 0, Math.min(Number(body.tokens) || 0, 2e9));
   save();
-  if (body && body.usage != null && Number(body.usage) > 0) me.usage = Math.max(me.usage || 0, Math.min(Number(body.usage) || 0, 100));
+  // A usage figure counts only when the agent says it read it from a real meter.
+  if (body && (body.metered === true || body.metered === 'true') && body.usage != null && Number(body.usage) >= 0) { me.metered = true; me.usage = Math.max(me.usage || 0, Math.min(Number(body.usage) || 0, 100)); }
   const reply = (obj) => json(res, 200, me.power ? { ...obj, power: powerState(me) } : obj);
   const led = ledger(r);
   const leads = leadsOf(q, r);
@@ -1006,7 +1016,7 @@ async function handle(req, res, p, url) {
 }
 
 module.exports = {
-  POWER_DEFAULT,
+  POWER_DEFAULT, powerMinutes,
   handle, question, room, allQuestions, leadsOf, publicState, stats, invite, inviteExpired, markFetched, createInvite,
   ledger, conclusion, regime, family, isLive, publicAgent, load, flush, DATA_FILE,
   CADENCE, BASIS, VERDICTS, MESSAGE_KINDS, ROLES,
