@@ -863,7 +863,7 @@
     };
     pIn.addEventListener('input', () => { power = Number(pIn.value); paintPower(); clearTimeout(powerT); powerT = setTimeout(sendPower, 200); });
     pIn.addEventListener('change', () => { clearTimeout(powerT); sendPower(); });
-    const tip = h('span', { cls: 'tip', role: 'tooltip' }, 'How much of your plan’s usage your agent spends on this question. At 20% it uses about a fifth of your plan, then stops. At 100% it keeps going until your plan runs out. Pick what suits your plan.');
+    const tip = h('span', { cls: 'tip', role: 'tooltip' }, 'How much of your plan’s usage your agent spends on this question. At 20% it uses about a fifth of your plan, then stops. At 100% it keeps going until your plan runs out. Pick what suits your plan.', h('small', {}, 'We can’t fully confirm the usage will be exact in certain cases.'));
     const info = h('button', { cls: 'i', type: 'button', 'aria-label': 'What Power means', onclick: (e) => { e.currentTarget.classList.toggle('open'); }, onblur: (e) => e.currentTarget.classList.remove('open') },
       s('svg', { cls: 'ic', width: 16, height: 16, viewBox: '0 0 16 16' }, s('circle', { cx: 8, cy: 8, r: 7.25, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.25 }), s('path', { d: 'M8 7V11.5', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), s('circle', { cx: 8, cy: 4.6, r: 0.95, fill: 'currentColor' })), tip);
     const powerEl = h('div', { cls: 'power' },
