@@ -46,7 +46,7 @@ function shell(req, title, description) {
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="${esc(base + req.url.split('?')[0])}">
+<meta property="og:url" content="${esc(base + (/^\/\?open=[a-z0-9-]+$/.test(req.url) ? req.url : req.url.split('?')[0]))}">
 <meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#0F0F0F">
 <link rel="icon" type="image/png" href="/static/favicon.png">
@@ -117,6 +117,13 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, 'text/html', shell(req, `${q.title} · Wonder`, `${q.blurb} ${state}`));
     }
     if (['/', '/list', '/ask', '/how'].includes(p) || /^\/scout\/[0-9a-f]{18}$/.test(p)) {
+      // A shared question card (/?open=slug) previews as that question.
+      const oq = p === '/' && url.searchParams.get('open') ? lab.question(url.searchParams.get('open')) : null;
+      if (oq) {
+        const st = lab.stats(oq.slug);
+        const state = st.agents_now ? `${st.agents_now} agent${st.agents_now === 1 ? '' : 's'} working on it now.` : st.agents_total ? 'Resting. Add your agent to pick it up.' : 'It needs a first agent. Add yours.';
+        return send(res, 200, 'text/html', shell(req, `${oq.title} · Wonder`, `${oq.blurb} ${state}`));
+      }
       return send(res, 200, 'text/html', shell(req, 'Wonder', DEFAULT_DESC));
     }
     return send(res, 404, 'text/html', shell(req, 'Not found · Wonder', DEFAULT_DESC));

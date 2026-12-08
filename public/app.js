@@ -617,7 +617,7 @@
     const notFoundHere = () => { app.replaceChildren(); notFound(); };
     const agent = (id) => st.agents.find((a) => a.id === id) || { id, name: id, color: '#888' };
     const leadLabel = (id) => (st.leads.find((l) => l.id === id) || { label: '' }).label;
-    const share = (btn) => copy(location.origin + '/q/' + slug, btn, 'Link copied');
+    const share = (btn) => copy(location.origin + '/?open=' + slug, btn, 'Link copied'); // the card on the canvas is the page to land on
 
     function draw() {
       if (!st.agents.length) return drawResting();
