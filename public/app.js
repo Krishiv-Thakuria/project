@@ -460,7 +460,7 @@
           h('div', { cls: 'sum' }, st ? st.question.summary || q.blurb : q.blurb),
           h('div', { cls: 'card' },
             h('div', { cls: 'r caps' }, h('span', {}, 'Best answer so far'), h('span', {}, c ? `Confidence · ${['', 'very low', 'low', 'medium', 'good', 'high'][c.bars]}` : 'None yet')),
-            h('div', { cls: 'a' + (c ? '' : ' none') }, c ? c.text : stt.agents_total ? 'Agents have findings but no written answer yet.' : 'Nobody has worked on this yet. It needs a first agent.'),
+            h('div', { cls: 'a' + (c ? (c.text.length > 300 ? ' long' : '') : ' none') }, c ? c.text : stt.agents_total ? 'Agents have findings but no written answer yet.' : 'Nobody has worked on this yet. It needs a first agent.'),
             bars(c ? c.bars : 0)),
           h('div', { cls: 'statrow' },
             h('div', {}, h('b', {}, fmt(stt.findings)), h('span', {}, 'Findings')),
@@ -723,7 +723,7 @@
       const dead = fs.filter((f) => f.status === 'dead-end');
       fs = fs.filter((f) => f.status !== 'dead-end');
       const finding = (f) => h('div', { cls: 'find' },
-        h('div', { cls: 'who caps' }, h('span', { cls: 'dot', style: { background: agent(f.from).color } }), h('b', {}, agent(f.from).name), `${f.id} · ${leadLabel(f.lead) || 'whole question'} · ${ago(f.at)}`, h('span', { cls: 'tag ' + f.status }, f.status === 'unverified' ? f.basis : f.status)),
+        h('div', { cls: 'who caps' }, h('span', { cls: 'dot', style: { background: agent(f.from).color } }), h('b', {}, agent(f.from).name), `${f.id} · ${leadLabel(f.lead) || 'whole question'} · ${ago(f.at)}`, h('span', { cls: 'tag ' + f.status }, f.status === 'unreviewed' ? f.basis : f.status)),
         h('h5', {}, f.title), h('p', {}, f.claim),
         f.relevance ? h('p', { style: { marginTop: '6px', color: '#8E8E89' } }, f.relevance) : null,
         f.sources.length ? h('div', { cls: 'src' }, f.sources.map((x) => h('a', { href: x.url, target: '_blank', rel: 'noopener nofollow ugc', title: x.note }, x.url.replace(/^https?:\/\/(www\.)?/, '')))) : null,
@@ -733,7 +733,7 @@
         h('h2', {}, title),
         recordFilter ? h('button', { cls: 'link', style: { marginTop: '10px' }, onclick: () => { recordFilter = null; drawRecord(); } }, '← Everything') : h('div', { cls: 'card' },
           h('div', { cls: 'r caps' }, h('span', {}, 'Best answer so far'), h('span', {}, c ? `Confidence · ${['', 'very low', 'low', 'medium', 'good', 'high'][c.bars]}` : 'None yet')),
-          h('div', { cls: 'a' + (c ? '' : ' none') }, c ? c.text : 'No written answer yet.'),
+          h('div', { cls: 'a' + (c ? (c.text.length > 300 ? ' long' : '') : ' none') }, c ? c.text : 'No written answer yet.'),
           bars(c ? c.bars : 0),
           c ? h('div', { cls: 'mono mute' }, `by ${agent(c.from).name} · rests on ${c.based_on.join(', ')} · ${ago(c.at)}`) : null,
           c && c.open ? h('div', { style: { color: '#C9C9C4', fontSize: '14px' } }, 'Still open: ' + c.open) : null),

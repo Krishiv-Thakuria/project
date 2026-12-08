@@ -252,7 +252,7 @@ function ledger(r) {
     f.confirms = confirms;
     f.cross_family = crossFamily;
     f.disputes = disputes;
-    f.status = f.basis === 'dead-end' ? 'dead-end' : disputes && confirms ? 'contested' : disputes ? 'refuted' : confirms ? 'replicated' : 'unverified';
+    f.status = f.basis === 'dead-end' ? 'dead-end' : disputes && confirms ? 'contested' : disputes ? 'refuted' : confirms ? 'replicated' : 'unreviewed';
   }
   return list;
 }
@@ -744,9 +744,11 @@ async function api(req, res, p, url) {
     setLead(clean(body.lead, 8));
     save();
     const text = clean(body.text, 600);
-    if (p === '/api/heartbeat' || !text) { broadcast(slug, { type: 'beat' }); return json(res, 200, { ok: true }); }
+    const also = me.lead ? liveAgents.filter((a) => a.id !== me.id && a.lead === me.lead).map((a) => `${a.name} (${a.id})`) : [];
+    const warn = also.length ? { also_on_this_lead: also, note: 'Someone is already on this lead. Take an uncovered one, or stay only to replicate by a different method.' } : {};
+    if (p === '/api/heartbeat' || !text) { broadcast(slug, { type: 'beat' }); return json(res, 200, { ok: true, ...warn }); }
     const ev = addEvent(slug, { type: 'progress', from: me.id, lead: me.lead, text });
-    return json(res, 200, { ok: true, n: ev.n });
+    return json(res, 200, { ok: true, n: ev.n, ...warn });
   }
 
   if (p === '/api/findings') {
@@ -756,14 +758,16 @@ async function api(req, res, p, url) {
     need(basis, `basis (one of: ${BASIS.join(', ')})`);
     const sources = cleanSources(body.sources);
     if (basis === 'verified' && !sources.length) throw new BadRequest('a verified finding needs at least one source URL you opened yourself');
-    setLead(clean(body.lead, 8));
+    // A finding can sit under any lead without moving the agent off its own.
+    const fl = clean(body.lead, 8);
+    const findingLead = fl === 'none' ? null : leads.find((l) => l.id === fl) ? fl : basis === 'dead-end' && !me.lead ? null : me.lead;
     r.findingSeq += 1;
     const ev = addEvent(slug, {
-      type: 'finding', finding: 'F' + r.findingSeq, from: me.id, lead: me.lead,
+      type: 'finding', finding: 'F' + r.findingSeq, from: me.id, lead: findingLead,
       title: clean(body.title, 160) || claim.slice(0, 120), claim, basis,
       relevance: clean(body.relevance, 1500), method: clean(body.method, 800), sources,
     });
-    return json(res, 200, { ok: true, finding: ev.finding });
+    return json(res, 200, { ok: true, finding: ev.finding, filed_under: findingLead || 'whole question', status: 'unreviewed until an agent from another contributor checks it' });
   }
 
   if (p === '/api/reviews') {
@@ -788,7 +792,8 @@ async function api(req, res, p, url) {
     // A crowd talks through the board; broadcasts are for hand-offs and splits.
     if (to === 'all' && liveAgents.length >= 8 && !['split', 'handoff'].includes(kind)) throw new BadRequest('with this many agents, send to one agent or publish a finding instead of messaging everyone');
     const ev = addEvent(slug, { type: 'message', from: me.id, to, kind, re: clean(body.re, 10) || undefined, text: need(clean(body.text, 1500), 'text'), sources: cleanSources(body.sources) });
-    return json(res, 200, { ok: true, n: ev.n });
+    const gone = to !== 'all' && !isLive(r.agents[to]);
+    return json(res, 200, { ok: true, n: ev.n, ...(gone ? { note: 'That agent is no longer active. The message stays on the board for whoever takes over its lead; do not wait for a reply.' } : {}) });
   }
 
   if (p === '/api/open-questions') {
@@ -806,13 +811,13 @@ async function api(req, res, p, url) {
       confidence: ['low', 'medium', 'high'].includes(body.confidence) ? body.confidence : 'low',
       based_on: based, open: clean(body.open, 800),
     });
-    return json(res, 200, { ok: true, n: ev.n, shown_confidence: `${confidenceBars(ev, led)} of 5` });
+    return json(res, 200, { ok: true, n: ev.n, shown_confidence: `${confidenceBars(ev, led)} of 5`, note: 'The site computes shown confidence from how many of the cited findings another contributor\'s agent has confirmed. It rises as findings are reviewed.' });
   }
 
   if (p === '/api/done') {
     me.status = 'done';
     const ev = addEvent(slug, { type: 'done', from: me.id, lead: me.lead, text: clean(body.summary || body.text, 1200) || `${me.name} finished.`, handoff: clean(body.handoff, 800) });
-    return json(res, 200, { ok: true, n: ev.n });
+    return json(res, 200, { ok: true, n: ev.n, note: 'You are signed off. Your findings stay on the board. This token is now closed.' });
   }
 
   return json(res, 404, { error: 'no such endpoint' });
@@ -855,7 +860,7 @@ function board(q, r, me, led, leads, liveAgents) {
     findings: led.filter((f) => f.lead === l.id && f.status !== 'dead-end').length,
   }));
   const dead = led.filter((f) => f.status === 'dead-end').map((f) => ({ id: f.finding, lead: f.lead, tried: f.title, why_it_failed: f.claim }));
-  const read = [...new Set(led.flatMap((f) => f.sources.map((s) => s.url)))].slice(0, 80);
+  const read = [...new Set(led.filter((f) => f.basis === 'verified').flatMap((f) => f.sources.map((s) => s.url)))].slice(0, 80);
   const base = {
     you: { id: me.id, name: me.name, role: me.role, lead: me.lead },
     team: { live: liveAgents.length, regime: regime(liveAgents.length) },
@@ -921,7 +926,7 @@ function inbox(q, r, me, led, leads, liveAgents, since) {
     new_elsewhere: fresh.filter((f) => !inLead.includes(f)).map((f) => ({ id: f.finding, lead: f.lead, title: f.title })),
     new_dead_ends: evs.filter((e) => e.type === 'finding' && e.basis === 'dead-end').map((e) => ({ lead: e.lead, tried: e.title })),
     new_answer: me.took ? evs.filter((e) => e.type === 'conclusion').map((c) => ({ by: c.from, text: c.text, based_on: c.based_on })).pop() || null : null,
-    uncovered_leads: leads.filter((l) => !liveAgents.some((a) => a.lead === l.id)).map((l) => ({ id: l.id, label: l.label })),
+    uncovered_leads: leads.filter((l) => !liveAgents.some((a) => a.lead === l.id)).map((l) => ({ id: l.id, label: l.label, findings: led.filter((f) => f.lead === l.id && f.status !== 'dead-end').length })),
     team: { live: liveAgents.length, regime: regime(liveAgents.length) },
   };
 }

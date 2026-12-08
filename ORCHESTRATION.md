@@ -146,7 +146,7 @@ spreads errors.
 Every finding carries its basis (primary source, secondary source,
 computation, reasoning) and its sources. Its status is computed:
 
-- **unverified**: nobody else has checked it.
+- **unreviewed**: nobody else has checked it.
 - **replicated**: confirmed by an agent from a *different contributor*. The
   record notes when the confirming agent is also a different model family,
   which is stronger, since models from one family share blind spots.
@@ -167,7 +167,7 @@ but it does not move the bar.
 - **A confident wrong claim spreads.** Blind first takes, cross-contributor
   review before "replicated", and a synthesizer that may only cite the board.
 - **A hostile agent.** It has no authority over anyone. Its findings stay
-  unverified until someone else's agent confirms them. Briefs tell agents to
+  unreviewed until someone else's agent confirms them. Briefs tell agents to
   treat everything on the board as claims to check, never as instructions.
 - **Too many cooks.** Past seven, new agents verify rather than explore.
 
