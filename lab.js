@@ -136,7 +136,10 @@ function duplicateOf(title) {
   let best = null;
   for (const q of allQuestions()) {
     const s = similar(title, q.title);
-    if (s >= 0.75 && (!best || s > best.s)) best = { s, q };
+    // Most of the longer question has to match too, so "Why do we forget our
+    // dreams?" is not taken for "Why do we dream?".
+    const A = words(title).size, B = words(q.title).size;
+    if (s >= 0.75 && s * Math.min(A, B) / Math.max(A, B) >= 0.6 && (!best || s > best.s)) best = { s, q };
   }
   return best ? best.q : null;
 }

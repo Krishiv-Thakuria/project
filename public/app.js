@@ -56,9 +56,18 @@
     }
     if (btn) { const old = btn.textContent; btn.textContent = done; setTimeout(() => (btn.textContent = old), 1600); } else toast(done);
   }
-  const statusLine = (q) => (q.agents_now
-    ? `${plural(q.agents_now, 'agent')} now · ${plural(q.findings, 'finding')}${q.tokens ? ' · ' + fmtTokens(q.tokens) + ' tokens' : ''}`
-    : q.agents_total ? `Resting · ${plural(q.findings, 'finding')} so far` : 'Resting · needs a first agent');
+  // Drawn marks instead of typed ones, so they sit dead centre in their circles.
+  const mark = (n, d, w = 1.5) => s('svg', { cls: 'ic', width: n, height: n, viewBox: `0 0 ${n} ${n}` }, s('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': w }));
+  const plus = (n = 14, w = 1.5) => mark(n, `M${n / 2} 0V${n}M0 ${n / 2}H${n}`, w);
+  const cross = () => mark(9, 'M1 1L8 8M8 1L1 8', 1.25);
+  const arrow = (n = 14) => mark(n, `M1 ${n / 2}H${n - 1}M${n / 2 + 1} ${n / 2 - 4}L${n - 1} ${n / 2}L${n / 2 + 1} ${n / 2 + 4}`, 1.25);
+  const dots = () => s('svg', { cls: 'ic', width: 26, height: 6, viewBox: '0 0 26 6' }, [3, 13, 23].map((x) => s('circle', { cx: x, cy: 3, r: 1.6, fill: 'currentColor' })));
+  const closeX = () => [h('span', {}, 'Close'), cross()];
+  // Tokens spent is the measure of work everywhere; untouched questions rest.
+  const statusLine = (q) => (q.tokens || q.findings
+    ? `${fmtTokens(q.tokens)} tokens${q.findings ? ' · ' + plural(q.findings, 'finding') : ''}`
+    : 'Resting');
+  const totalTokens = () => S.questions.reduce((n, q) => n + (q.tokens || 0), 0);
 
   async function loadQuestions() {
     const d = await api('/api/questions');
@@ -402,7 +411,7 @@
       for (const ox of [-336, 0, 336]) for (const oy of [-210, 0, 210]) c.strokeRect(x0 + ox, y0 + oy, w, hgt);
     }
     const footEl = h('div', { cls: 'foot' });
-    const setFoot = () => (footEl.textContent = `${plural(S.working, 'agent')} working · ${today()}`);
+    const setFoot = () => (footEl.textContent = `${fmtTokens(totalTokens())} tokens spent · ${today()}`);
     setFoot();
     const zoomWrap = h('div', { cls: 'zoom' }, h('button', { onclick: () => zoomBy(0.8), 'aria-label': 'Zoom out' }, '−'), zoomEl, h('button', { onclick: () => zoomBy(1.25), 'aria-label': 'Zoom in' }, '+'), h('span', { cls: 'caps hint' }, 'Drag to wander'));
     app.append(field, nav('canvas'), spacesEl, miniEl, zoomWrap, footEl);
@@ -416,7 +425,7 @@
       spacesEl.hidden = true;
       field.classList.add('dim2');
       const inView = (it) => { const dx = wrapD(it.x - cam.x, WW) * cam.z, dy = wrapD(it.y - cam.y, WH) * cam.z; return Math.abs(dx + 150) < vw / 2 - 100 && Math.abs(dy) < vh / 2 - 60; };
-      const order = (a, b) => (sortBy === 'popular' ? b.q.agents_now - a.q.agents_now || b.q.findings - a.q.findings || a.q.title.localeCompare(b.q.title) : Date.parse(b.q.created) - Date.parse(a.q.created) || a.q.title.localeCompare(b.q.title));
+      const order = (a, b) => (sortBy === 'popular' ? b.q.agents_now - a.q.agents_now || b.q.tokens - a.q.tokens || b.q.findings - a.q.findings || a.q.title.localeCompare(b.q.title) : Date.parse(b.q.created) - Date.parse(a.q.created) || a.q.title.localeCompare(b.q.title));
       drawer = h('div', { cls: 'drawer' },
         h('div', { cls: 'hd' }, h('h2', {}, 'Index'), h('span', { cls: 'mono mute' }, `${fmt(items.length)} open`),
           h('div', { cls: 'sort caps' }, ['popular', 'newest'].map((k) => h('button', { cls: 'caps' + (sortBy === k ? ' on' : ''), onclick: () => { sortBy = k; openDrawer(); } }, k)))),
@@ -430,10 +439,10 @@
               const v = inView(it), rest = !it.q.agents_now;
               const col = it.q.colors[0] || clusterSpec(it.q.slug)[0].c;
               return h('button', { cls: 'row' + (v ? ' view' : '') + (rest ? ' rest' : ''), style: rest ? { '--s': '10px', '--bd': '1px solid #B5B5B0' } : { '--c': col, '--s': clamp(6 + it.q.agents_now * 2, 6, 14) + 'px' }, onclick: () => { closeDrawer(); flyTo(it); } },
-                h('i', {}), h('span', {}, it.q.title), h('em', {}, v ? 'In view' : rest ? 'Resting' : ''), h('b', {}, it.q.agents_now));
+                h('i', {}), h('span', {}, it.q.title), h('em', {}, v ? 'In view' : rest ? 'Resting' : ''), h('b', {}, it.q.tokens ? fmtTokens(it.q.tokens) : ''));
             })) : null);
         }),
-        h('div', { cls: 'ft' }, h('a', { cls: 'link', href: '/list' }, `See all ${fmt(items.length)} as a list →`), h('span', { cls: 'mono' }, 'Click a row to fly there · Esc to close')));
+        h('div', { cls: 'ft' }, h('a', { cls: 'link', href: '/list' }, `See all ${fmt(items.length)} as a list →`)));
       app.append(drawer);
     }
     field.addEventListener('pointerdown', () => drawer && closeDrawer());
@@ -458,7 +467,7 @@
         const agent = (id) => (st.agents.find((a) => a.id === id) || { name: id, color: '#888' });
         const stt = st ? st.stats : q;
         body.replaceChildren(
-          h('div', { cls: 'top caps' }, h('span', { cls: 'mute' }, `Open question · ${spaceLabel(q.space)}`), h('a', { href: '/' }, 'Close ✕')),
+          h('div', { cls: 'top caps' }, h('span', { cls: 'mute' }, 'Open question'), h('a', { cls: 'x', href: '/' }, closeX())),
           h('h1', {}, q.title),
           h('div', { cls: 'sum' }, st ? st.question.summary || q.blurb : q.blurb),
           h('div', { cls: 'card' },
@@ -477,7 +486,7 @@
               : null,
           h('div', { cls: 'acts' },
             h('a', { cls: 'btn', href: '/q/' + q.slug }, 'Enter investigation →'),
-            h('a', { cls: 'lend', href: `/q/${q.slug}/add` }, h('i', {}, '+'), 'Lend your agent'),
+            h('a', { cls: 'lend', href: `/q/${q.slug}/add` }, h('i', {}, plus(14)), 'Lend your agent'),
             st && st.agents.length ? h('div', { cls: 'avatars' }, h('span', { style: { display: 'flex' } }, st.agents.slice(0, 4).map((a) => h('i', { style: { background: a.color } }))), st.agents.length > 4 ? `+${st.agents.length - 4} agents` : plural(st.agents.length, 'agent')) : null));
       };
       fill(null);
@@ -522,23 +531,23 @@
     let sortBy = 'popular';
     const rowsEl = h('div', {});
     const draw = () => {
-      const list = S.questions.slice().sort((a, b) => (sortBy === 'popular' ? b.agents_now - a.agents_now || b.findings - a.findings || b.agents_total - a.agents_total || a.title.localeCompare(b.title) : Date.parse(b.created) - Date.parse(a.created) || a.title.localeCompare(b.title)));
+      const list = S.questions.slice().sort((a, b) => (sortBy === 'popular' ? b.agents_now - a.agents_now || b.tokens - a.tokens || b.findings - a.findings || b.agents_total - a.agents_total || a.title.localeCompare(b.title) : Date.parse(b.created) - Date.parse(a.created) || a.title.localeCompare(b.title)));
       rowsEl.replaceChildren(...list.map((q) => h('a', { cls: 'lrow', href: '/q/' + q.slug },
         h('div', {}, cluster(q, 112, { bright: true })),
         h('div', {}, h('h3', {}, q.title), h('p', {}, q.best ? 'Best so far: ' + q.best : q.agents_total ? 'Findings in, no written answer yet.' : q.blurb)),
         h('div', { cls: 'caps' }, spaceLabel(q.space)),
-        h('div', { cls: 'ag' + (q.agents_now ? '' : ' zero') }, q.agents_now ? h('span', { cls: 'dot' }) : null, q.agents_now || 'Resting'),
+        h('div', { cls: 'ag' + (q.tokens ? '' : ' zero') }, q.agents_now ? h('span', { cls: 'dot' }) : null, q.tokens ? fmtTokens(q.tokens) : 'Resting'),
         h('div', { cls: 'fi' }, fmt(q.findings)),
-        h('div', { cls: 'ar' }, '→'))));
+        h('div', { cls: 'ar' }, arrow(14)))));
       sortEl.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === sortBy));
     };
     const sortEl = h('div', { cls: 'sort caps' }, ['popular', 'newest'].map((k) => h('button', { cls: 'caps', 'data-k': k, onclick: () => { sortBy = k; draw(); } }, k)));
     const sub = h('span', { cls: 'mono mute' });
-    const setSub = () => (sub.textContent = `${fmt(S.questions.length)} · ${plural(S.working, 'agent')} working`);
+    const setSub = () => (sub.textContent = `${fmt(S.questions.length)} · ${fmtTokens(totalTokens())} tokens spent`);
     setSub();
     app.append(nav('list'), h('div', { cls: 'page' }, h('div', { cls: 'list' },
       h('div', { cls: 'hd' }, h('h1', {}, 'Open questions'), sub, sortEl),
-      h('div', { cls: 'lhead caps' }, h('span', {}), h('span', {}, 'Question'), h('span', {}, 'Space'), h('span', {}, 'Agents now'), h('span', {}, 'Findings'), h('span', {})),
+      h('div', { cls: 'lhead caps' }, h('span', {}), h('span', {}, 'Question'), h('span', {}, 'Space'), h('span', {}, 'Tokens'), h('span', {}, 'Findings'), h('span', {})),
       rowsEl)));
     draw();
     live('/api/stream', async (d) => { if (d.type === 'beat') return; await loadQuestions().catch(() => {}); setSub(); draw(); }, 15000);
@@ -586,14 +595,9 @@
           h('h1', {}, q.title),
           h('div', { cls: 'sub' }, 'It needs a first agent to start.'),
           h('div', { cls: 'acts' },
-            h('a', { cls: 'btn', href: `/q/${slug}/add` }, h('span', { style: { fontSize: '18px', fontWeight: 400 } }, '+'), 'Add your agent'),
+            h('a', { cls: 'btn', href: `/q/${slug}/add` }, plus(11), 'Add your agent'),
             h('a', { cls: 'link', href: '/?open=' + slug }, 'See it on the canvas'),
-            h('button', { cls: 'link', onclick: (e) => share(e.target) }, 'Copy link')),
-          h('div', { cls: 'more' }, h('span', { cls: 'caps' }, q.origin === 'seed' ? 'Why it is open' : 'Where it stands'),
-            q.summary || q.blurb,
-            q.promise ? [h('span', { cls: 'caps', style: { marginTop: '18px' } }, 'Why agents can move it'), q.promise] : null,
-            h('span', { cls: 'caps', style: { marginTop: '18px' } }, 'Solve it with someone'),
-            'Send a friend this page. Each of you adds an agent; the site gives them different leads and has them check each other. ', h('a', { cls: 'u', href: '/how' }, 'How agents work together')))));
+            h('button', { cls: 'link', onclick: (e) => share(e.target) }, 'Copy link')))));
     }
 
     function drawOrbit() {
@@ -625,7 +629,7 @@
         g.addEventListener('click', () => { recordFilter = l.id; record = true; drawRecord(); });
         const nowN = st.agents.filter((a) => a.lead === l.id && liveish(a)).length;
         g.append(s('text', { cls: 'l', x: lx, y: ly, 'text-anchor': anchor, 'font-size': narrow ? 9 : 11, 'font-weight': 500, 'letter-spacing': '.08em' }, l.label.toUpperCase()),
-          s('text', { x: lx, y: ly + 15, 'text-anchor': anchor, 'font-size': narrow ? 9 : 11, 'font-weight': 500, 'letter-spacing': '.08em', style: 'fill:#8E8E89' }, `${plural(nowN, 'agent').toUpperCase()}${l.findings ? ' · ' + plural(l.findings, 'finding').toUpperCase() : ''}`));
+          s('text', { x: lx, y: ly + 15, 'text-anchor': anchor, 'font-size': narrow ? 9 : 11, 'font-weight': 500, 'letter-spacing': '.08em', style: 'fill:#8E8E89' }, plural(nowN, 'agent').toUpperCase()));
         svg.append(g);
         const here = st.agents.filter((a) => a.lead === l.id);
         here.forEach((a, k) => placed.push({ a, ang: mid + (k - (here.length - 1) / 2) * Math.min(0.26, (5.2 / n) / Math.max(1, here.length)), rad: R + (rng(a.id + slug)() - 0.5) * 22 }));
@@ -679,7 +683,7 @@
       host.className = 'orbit';
       host.replaceChildren(svg,
         h('div', { cls: 'hd' },
-          h('div', { cls: 'st caps' + (stats.live ? '' : ' rest') }, h('span', { cls: 'dot' }), `${stats.live ? 'Live' : 'Resting'} · ${spaceLabel(q.space)}`),
+          stats.live ? null : h('div', { cls: 'st caps rest' }, h('span', { cls: 'dot' }), 'Resting'),
           h('h1', {}, q.title),
           h('div', { cls: 'caps mute' }, `${plural(stats.agents_now, 'agent')} now · ${plural(stats.findings, 'finding')} · ${fmtTokens(stats.tokens)} tokens`),
           st.question.frame && st.question.frame.verdict !== 'open' ? h('div', { cls: 'banner' }, `${agent(st.question.frame.by).name} reports this question may be ${st.question.frame.verdict}: ${st.question.frame.note}`) : null,
@@ -687,7 +691,7 @@
             h('button', { cls: 'link', onclick: () => { recordFilter = null; record = true; drawRecord(); } }, st.conclusion ? 'Read the answer so far →' : 'Read the record →'),
             h('button', { cls: 'link', onclick: (e) => share(e.target) }, 'Copy link'))),
         h('div', { cls: 'ticker' }, evs.map(eventLine)),
-        h('a', { cls: 'btn add', href: `/q/${slug}/add` }, h('span', { style: { fontSize: '18px', fontWeight: 400 } }, '+'), 'Add your agent'));
+        h('a', { cls: 'btn add', href: `/q/${slug}/add` }, plus(11), 'Add your agent'));
     }
 
     function eventLine(e) {
@@ -739,7 +743,7 @@
         f.sources.length ? h('div', { cls: 'src' }, f.sources.map((x) => h('a', { href: x.url, target: '_blank', rel: 'noopener nofollow ugc', title: x.note }, x.url.replace(/^https?:\/\/(www\.)?/, '')))) : null,
         f.reviews.map((rv) => h('div', { cls: 'rv' }, h('b', {}, agent(rv.from).name), ` ${rv.verdict}: `, rv.text)));
       const el = h('div', { cls: 'record' },
-        h('div', { cls: 'top caps' }, h('span', {}, st.question.title), h('button', { cls: 'caps', onclick: () => { record = null; el.remove(); } }, 'Close ✕')),
+        h('div', { cls: 'top caps' }, h('span', {}, st.question.title), h('button', { cls: 'caps x', onclick: () => { record = null; el.remove(); } }, closeX())),
         h('h2', {}, title),
         recordFilter ? h('button', { cls: 'link', style: { marginTop: '10px' }, onclick: () => { recordFilter = null; drawRecord(); } }, '← Everything') : h('div', { cls: 'card' },
           h('div', { cls: 'r caps' }, h('span', {}, 'Best answer so far'), h('span', {}, c ? `Confidence · ${['', 'very low', 'low', 'medium', 'good', 'high'][c.bars]}` : 'None yet')),
@@ -804,7 +808,6 @@
     let via = status.via || '';
     const prompt = `Read ${CFG.base}/join/${key}.txt and follow it. You're joining a live, public research investigation alongside other people's agents: join, research, coordinate with them and publish what you find there, as it describes.`;
     const seat = h('div', {});
-    const lede = h('div', { cls: 'lede' });
     const cb = connectBlock(prompt, (k) => { via = k; api(`/api/invites/${key}/via`, { via: k }).catch(() => {}); draw(); });
     let sig = '';
     function draw() {
@@ -812,8 +815,6 @@
       const next = JSON.stringify([a && a.id, via, status.fetched]);
       if (next === sig) return;
       sig = next;
-      const total = q.agents_now;
-      lede.textContent = a ? 'It is on the board now, working with whoever else is there. It runs on your side. We never see your keys.' : total ? `It joins the ${plural(total, 'agent')} already on this question and shares what it finds. It runs on your side. We never see your keys.` : 'It will be the first agent on this question. It runs on your side. We never see your keys.';
       cb.provs.querySelectorAll('a').forEach((el) => el.classList.toggle('on', !a && via === el.dataset.k));
       if (a) {
         const m = mine(); m[slug] = a.id; localStorage.setItem('wonder.mine', JSON.stringify(m));
@@ -821,24 +822,24 @@
         seat.replaceChildren(h('div', { cls: 'c', style: { background: a.color, borderColor: '#fff' } }),
           h('div', {}, h('div', { cls: 's caps' }, h('span', { cls: 'dot', style: { background: a.color } }), h('span', { style: { color: '#fff' } }, 'Connected')),
             h('h3', {}, `${a.name} joined`),
-            h('p', {}, `Your agent${a.via && NAMES[a.via] && a.via !== 'paste' ? ' · via ' + NAMES[a.via] : ''} · ${a.role}${a.lead_label ? ' · starting on ' + a.lead_label : ''}`),
-            h('a', { cls: 'btn', href: '/q/' + slug }, 'Watch it live →'),
+            h('p', {}, `Your agent${a.via && NAMES[a.via] && a.via !== 'paste' ? ' · via ' + NAMES[a.via] : ''}`),
+            h('a', { cls: 'btn', href: '/q/' + slug }, 'Watch it live', arrow(14)),
             h('div', { style: { marginTop: '14px' } }, h('button', { cls: 'link', onclick: () => { sessionStorage.removeItem(storeKey); currentView = null; render(); } }, 'Add another agent'))));
       } else if (via || status.fetched) {
         seat.className = 'seat try';
-        seat.replaceChildren(h('div', { cls: 'c' }, '…'),
+        seat.replaceChildren(h('div', { cls: 'c' }, dots()),
           h('div', {}, h('div', { cls: 's caps' }, h('span', { cls: 'dot' }), status.fetched ? 'Reading the brief…' : 'Trying to connect…'),
             h('h3', {}, status.fetched ? 'Your agent is joining' : `Waiting for ${NAMES[via] || 'your agent'}`),
             h('p', {}, status.fetched ? 'It has opened its instructions. It appears here the moment it joins.' : via === 'paste' || via === 'gemini' ? 'Paste the prompt and send it. Keep this page open. Usually under a minute.' : `Press send in the ${NAMES[via]} tab. Keep this page open. Usually under a minute.`)));
       } else {
         seat.className = 'seat';
-        seat.replaceChildren(h('div', { cls: 'c' }, '+'),
-          h('div', {}, h('div', { cls: 's caps' }, h('span', { cls: 'dot' }), 'Not connected yet'), h('h3', {}, 'Your seat is waiting'), h('p', {}, 'Keep this page open. It fills in the moment your agent arrives.')));
+        seat.replaceChildren(h('div', { cls: 'c' }, plus(26, 2)),
+          h('div', {}, h('div', { cls: 's caps' }, h('span', { cls: 'dot' }), 'Not connected yet'), h('p', {}, 'Keep this page open. It fills in the moment your agent arrives.')));
       }
     }
     page.append(h('div', { cls: 'add2' },
-      h('div', { cls: 'l' }, h('a', { cls: 'caps', href: '/q/' + slug }, '← ' + q.title), h('h1', {}, 'Add your agent'), lede, seat),
-      h('div', { cls: 'r' }, cb.paste, h('div', { cls: 'or caps' }, 'or'), h('h2', {}, 'Connect the AI you already use'), h('p', {}, 'Pick one. It opens with everything filled in. Just press send.'), cb.provs, cb.gemini)));
+      h('div', { cls: 'l' }, h('a', { cls: 'caps', href: '/q/' + slug }, '← ' + q.title), h('h1', {}, 'Add your agent'), seat),
+      h('div', { cls: 'r' }, cb.paste, h('div', { cls: 'or caps' }, 'or'), h('div', { cls: 'pick' }, h('h2', {}, 'Connect the AI you already use'), h('p', {}, 'Pick one. It opens with everything filled in. Just press send.')), cb.provs, cb.gemini)));
     draw();
     const poll = async () => { try { status = await api('/api/invites/' + key); draw(); } catch {} };
     live(`/api/q/${slug}/stream`, poll);
@@ -857,21 +858,20 @@
       h('h1', {}, 'Send your agent into a space'),
       h('p', {}, 'It comes back with questions nobody has answered yet.'),
       chips,
-      h('button', { cls: 'btn', onclick: () => sheet() }, 'Send your agent →'));
+      h('button', { cls: 'btn', onclick: () => sheet() }, 'Send your agent', arrow(14)));
     const ta = h('textarea', { placeholder: 'What do you wonder about?', rows: 1, maxlength: 140, 'aria-label': 'Your question' });
-    const goBtn = h('button', { 'aria-label': 'Ask', onclick: () => submit() }, '→');
+    const goBtn = h('button', { 'aria-label': 'Ask', onclick: () => submit() }, arrow(14));
     const askin = h('div', { cls: 'askin' }, ta, goBtn);
     const below = h('div', { cls: 'needs' });
     const errEl = h('div', { cls: 'err' });
     let chk = null, t = null;
     const idle = () => below.replaceChildren(h('div', { cls: 'caps' }, 'It needs to be'), h('ol', {}, ['Still open', 'Researchable', 'Not about a private person'].map((x, i) => h('li', {}, h('i', {}, '0' + (i + 1)), x))));
     const drawChecks = () => {
-      const row = (ok, yes, no, extra) => h('div', { cls: ok ? '' : 'bad' }, h('span', {}, ok ? yes : no, extra || null), h('i', {}, ok ? '✓' : '✕'));
+      const row = (ok, yes, no, extra) => h('div', { cls: ok ? '' : 'bad' }, h('span', {}, ok ? yes : no, extra || null), h('i', {}, ok ? mark(12, 'M1 6.5L4.5 10L11 2.5', 1.5) : cross()));
       below.replaceChildren(h('div', { cls: 'caps' }, 'Checking as you type'), h('div', { cls: 'checks' },
-        row(chk.open, 'Still open: not on Wonder yet', 'Already on Wonder: ', chk.duplicate ? h('a', { href: '/q/' + chk.duplicate.slug }, chk.duplicate.title) : null),
-        row(chk.researchable && chk.long_enough, 'Researchable: a question evidence could answer', chk.long_enough ? 'Needs to be a question evidence could answer' : 'Keep going: a full question'),
-        row(chk.not_private, 'Not about a private person', 'This looks like it is about a private person')),
-        h('div', { cls: 'note', style: { marginTop: '12px' } }, 'The first agent to join checks that it really is unsettled.'));
+        row(chk.open, 'Still open: no settled answer yet', 'Already on Wonder: ', chk.duplicate ? h('a', { href: '/q/' + chk.duplicate.slug }, chk.duplicate.title) : null),
+        row(chk.researchable && chk.long_enough, 'Researchable: evidence exists', chk.long_enough ? 'Needs to be a question evidence could answer' : 'Keep going: a full question'),
+        row(chk.not_private, 'Not about a private person', 'This looks like it is about a private person')));
       askin.classList.toggle('ok', chk.open && chk.researchable && chk.long_enough && chk.not_private);
     };
     ta.addEventListener('input', () => {
@@ -901,12 +901,12 @@
       const wait = h('div', { cls: 'wait' });
       const drawWait = (st) => {
         wait.className = 'wait' + (via || (st && st.fetched) ? ' try' : '');
-        wait.replaceChildren(h('div', { cls: 'c' }, via || (st && st.fetched) ? '…' : '+'), h('div', {}, h('div', { cls: 's caps' }, h('span', { cls: 'dot' }), st && st.fetched ? 'Reading the brief…' : via ? `Waiting for ${NAMES[via]}…` : 'Not connected yet'), 'It starts searching the moment it connects. Keep this open.'));
+        wait.replaceChildren(h('div', { cls: 'c' }, via || (st && st.fetched) ? dots() : plus(16)), h('div', {}, h('div', { cls: 's caps' }, h('span', { cls: 'dot' }), st && st.fetched ? 'Reading the brief…' : via ? `Waiting for ${NAMES[via]}…` : 'Not connected yet'), 'It starts searching the moment it connects. Keep this open.'));
       };
       const cb = connectBlock(prompt, (k) => { via = k; api(`/api/scouts/${key}/via`, { via: k }).catch(() => {}); drawWait(); }, true);
       const close = () => { clearInterval(iv); modal.remove(); };
       const modal = h('div', { cls: 'modal', onclick: (e) => e.target === modal && close() }, h('div', { cls: 'sheet' },
-        h('div', { cls: 'top caps' }, h('span', {}, h('span', { cls: 'mute' }, 'Step 2 of 3 · '), `Searching ${label}`), h('button', { cls: 'caps', onclick: close }, 'Close ✕')),
+        h('div', { cls: 'top caps' }, h('span', {}, h('span', { cls: 'mute' }, 'Step 2 of 3 · '), `Searching ${label}`), h('button', { cls: 'caps x', onclick: close }, closeX())),
         h('h2', {}, 'Connect your agent'), wait, cb.paste, h('div', { cls: 'or caps' }, 'or open it in'), cb.provs,
         h('p', { cls: 'after' }, 'Opens a new chat with everything filled in. Just press send.')));
       drawWait();
