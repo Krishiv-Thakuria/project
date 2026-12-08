@@ -49,7 +49,8 @@ function shell(req, title, description) {
 <meta property="og:url" content="${esc(base + req.url.split('?')[0])}">
 <meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#0F0F0F">
-<link rel="icon" href="/static/mark.svg">
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">

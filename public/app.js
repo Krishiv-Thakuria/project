@@ -195,7 +195,7 @@
     on(window, 'keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); wrap.classList.add('show'); input.focus(); } });
     return h('div', { cls: 'nav' },
       h('a', { cls: 'brand', href: '/' },
-        s('svg', { width: 26, height: 14, viewBox: '0 0 26 14' }, s('circle', { cx: 7, cy: 7, r: 6, fill: '#E5482BE6' }), s('circle', { cx: 13, cy: 7, r: 6, fill: '#2238A0D9', style: 'mix-blend-mode:screen' }), s('circle', { cx: 19, cy: 7, r: 6, fill: '#F5E39AE6', style: 'mix-blend-mode:screen' })),
+        h('img', { src: '/static/logo.png', alt: '', width: 35, height: 24, draggable: 'false' }),
         'wonder'),
       wrap,
       h('div', { cls: 'navr' },

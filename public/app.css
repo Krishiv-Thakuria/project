@@ -36,7 +36,8 @@ input { font: inherit; color: inherit; }
 /* ---------- nav ---------- */
 .nav { position: absolute; left: 0; top: 0; right: 0; height: 80px; padding: 0 40px; display: flex; align-items: center; justify-content: space-between; z-index: 40; pointer-events: none; background: linear-gradient(rgba(15,15,15,.9), rgba(15,15,15,0)); }
 .nav > * { pointer-events: auto; }
-.brand { display: flex; align-items: center; gap: 8px; width: 300px; font: 700 20px/24px var(--sans); letter-spacing: -.03em; }
+.brand img { display: block; flex: none; }
+.brand { display: flex; align-items: center; gap: 9px; width: 300px; font: 700 20px/24px var(--sans); letter-spacing: -.03em; }
 .search { position: relative; width: 400px; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 2px; border-bottom: 1px solid var(--line2); transition: border-color .15s; }
 .search:focus-within { border-color: #fff; }
 .search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: 15px; line-height: 18px; }
