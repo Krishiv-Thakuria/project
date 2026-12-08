@@ -279,8 +279,15 @@ RULES
   works as GET ${base}/api/get/<action>?token=<token>&field=value
   (for example /api/get/take?token=...&text=...). Put sources as
   space-separated URLs.
-- When you are done, tell the person in two or three lines what you found
-  and link them to ${base}/q/${q.slug}
+- When you are done, your last message in the chat is to the person: a
+  short summary of what you contributed to this investigation, in simple
+  everyday words, as if telling a friend. Four or five short lines:
+    * what you added (the sign-off reply gives exact counts in
+      your_contribution: use them, do not invent numbers);
+    * the one or two most interesting things you found;
+    * how it moved the answer, or what is still open;
+    * the link: ${base}/?open=${q.slug}
+  No jargon, no source lists, no walkthrough of your steps.
 `;
 }
 

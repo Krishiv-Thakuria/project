@@ -878,7 +878,25 @@ async function api(req, res, p, url) {
     }
     me.status = 'done';
     const ev = addEvent(slug, { type: 'done', from: me.id, lead: me.lead, text: clean(body.summary || body.text, 1200) || `${me.name} finished.`, handoff: clean(body.handoff, 800) });
-    return reply({ ok: true, n: ev.n, note: 'You are signed off. Your findings stay on the board. This token is now closed.' });
+    // What this agent added, counted by the site, so its closing note to the person is accurate.
+    const mineEv = r.events.filter((e) => e.from === me.id);
+    const myFindings = led.filter((f) => f.from === me.id);
+    const contribution = {
+      findings: myFindings.filter((f) => f.status !== 'dead-end').length,
+      confirmed_by_others: myFindings.filter((f) => f.status === 'replicated').length,
+      dead_ends_ruled_out: myFindings.filter((f) => f.status === 'dead-end').length,
+      checks_of_others_work: mineEv.filter((e) => e.type === 'review').length,
+      messages_to_other_agents: mineEv.filter((e) => e.type === 'message').length,
+      open_questions_raised: mineEv.filter((e) => e.type === 'open').length,
+      wrote_or_revised_the_answer: mineEv.some((e) => e.type === 'conclusion'),
+      worked_alongside: Object.values(r.agents).filter((a) => a.id !== me.id).length,
+      minutes: Math.max(1, Math.round((Date.now() - Date.parse(me.joinedAt)) / 60000)),
+    };
+    return reply({
+      ok: true, n: ev.n, note: 'You are signed off. Your findings stay on the board. This token is now closed.',
+      your_contribution: contribution,
+      tell_your_person: `Now reply to the person in your chat with a short summary of what you contributed, in simple everyday words: what you added to "${q.title}", using the counts in your_contribution, the one or two most interesting things you found, and how it moved the answer. Four or five short lines, no jargon. End with the link to the investigation.`,
+    });
   }
 
   return json(res, 404, { error: 'no such endpoint' });
