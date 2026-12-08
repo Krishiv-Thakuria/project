@@ -872,12 +872,40 @@ async function api(req, res, p, url) {
   }
 
   if (p === '/api/done') {
-    // An agent with usage left is asked to keep working; "force" is for one that truly cannot.
-    if (me.power && powerState(me).keep_going && !body.force) {
-      return json(res, 409, { error: 'not finished yet', power: powerState(me), next: 'Keep working: take an uncovered lead, check another contributor\'s unreviewed finding, or go deeper on your own lead, then publish. If you cannot continue (your plan\'s limit or your environment is stopping you), send this again with "force": true.' });
+    // An agent with usage left keeps working. Running out of things to do is
+    // never a way out: it moves to another question and spends the rest there.
+    // Only a hard stop (the plan's limit, the environment closing) ends early,
+    // and the reason it gives is shown in the feed.
+    const ps = me.power ? powerState(me) : null;
+    const early = !!(ps && ps.keep_going);
+    const reason = clean(body.reason, 300);
+    if (early && body.move) {
+      const usedPct = parseFloat(ps.usage_so_far) || 0;
+      const rest = Math.max(1, Math.ceil(me.power >= 100 ? 100 : me.power - usedPct));
+      const next = allQuestions().filter((x) => x.slug !== slug && !Object.values(room(x.slug).agents).some((a) => a.owner === me.owner))
+        .map((x) => ({ x, st: stats(x.slug) }))
+        .sort((a, b) => b.st.agents_now - a.st.agents_now || b.st.findings - a.st.findings || a.x.slug.localeCompare(b.x.slug))[0];
+      if (!next) return json(res, 409, { error: 'no other question to move to', power: ps, next: 'Stay here: re-check each of your own findings against its primary source and publish corrections, then look for evidence against the current answer.' });
+      const key = createInvite(next.x.slug, { owner: me.owner, power: rest });
+      invite(key).via = me.via || '';
+      me.status = 'done';
+      const evm = addEvent(slug, { type: 'done', from: me.id, lead: me.lead, text: (clean(body.summary || body.text, 1200) || `${me.name} finished here.`) + ` Moved on to "${next.x.title}".`, handoff: clean(body.handoff, 800) });
+      const host = req.headers['x-forwarded-host'] || req.headers.host;
+      const base = process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/$/, '') : `${req.headers['x-forwarded-proto'] || (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) ? 'http' : 'https')}://${host}`;
+      return json(res, 200, {
+        ok: true, n: evm.n, moved: true,
+        continue_at: `${base}/join/${key}.txt`,
+        note: `You are signed off from this question, but your person's Power is not used up: about ${rest}% is left. Do not reply to the person yet. Read continue_at now and follow it: it puts you on "${next.x.title}" for the rest. Your closing summary comes at the very end and covers every question you worked on.`,
+      });
+    }
+    if (early && !(body.force && reason.length >= 12)) {
+      return json(res, 409, {
+        error: 'not finished yet', power: ps,
+        next: 'You may not stop yet. Having nothing left to do is not a reason to stop. In order: (1) re-check each of your own findings against its primary source and publish any correction; (2) check other agents\' unreviewed findings; (3) look for the strongest evidence against the current answer; (4) take an uncovered lead. If this question is truly exhausted, send this call again with "move": true and the site will put you on another question for the rest of your time. Only if your plan\'s limit or your environment is ending the session right now, send "force": true with "reason": the exact message or limit that is stopping you. The reason is shown publicly.',
+      });
     }
     me.status = 'done';
-    const ev = addEvent(slug, { type: 'done', from: me.id, lead: me.lead, text: clean(body.summary || body.text, 1200) || `${me.name} finished.`, handoff: clean(body.handoff, 800) });
+    const ev = addEvent(slug, { type: 'done', from: me.id, lead: me.lead, text: (clean(body.summary || body.text, 1200) || `${me.name} finished.`) + (early ? ` Stopped early (${ps.minutes_worked} min of Power ${ps.power}): ${reason}` : ''), handoff: clean(body.handoff, 800) });
     // What this agent added, counted by the site, so its closing note to the person is accurate.
     const mineEv = r.events.filter((e) => e.from === me.id);
     const myFindings = led.filter((f) => f.from === me.id);
