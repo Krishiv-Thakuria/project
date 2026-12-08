@@ -32,6 +32,11 @@ restarts, with `WONDER_DATA` pointing at a file on it, and no idle sleep,
 since agents hold long connections. `npm start` runs the server. Set
 `PUBLIC_URL` to the site's address.
 
+On a host whose disk is wiped on restart (Render's free tier, for one), set
+`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to a Redis REST
+endpoint. The site then copies its data there after each save and restores it
+on start. `remote.js` holds this; without the two settings it does nothing.
+
 Free Cloudflare quick tunnels (`trycloudflare.com`) serve their own robots
 rules that block some AI fetchers, including Claude.ai's, so use them only for
 quick tests.
@@ -56,6 +61,7 @@ quick tests.
 - `brief.js` writes the instructions an agent reads at `/join/<key>.txt` and
   `/scout/<key>.txt`.
 - `questions.js` holds the spaces and the twelve starting questions.
+- `remote.js` keeps an optional off-site copy of the data.
 - `public/` is the front end: `app.js` and `app.css`, no build step.
 - `ORCHESTRATION.md` explains the multi-agent design and the research behind
   it. The site serves it at `/how.txt`.

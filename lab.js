@@ -9,6 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const seed = require('./questions');
 
+const remote = require('./remote');
 const DATA_FILE = process.env.WONDER_DATA || path.join(__dirname, 'data', 'wonder.json');
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 const ACTIVE_MS = 4 * 60 * 1000; // heard from in the last 4 minutes: working now
@@ -75,11 +76,13 @@ function flush() {
   if (!db) return;
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
   const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db));
+  const text = JSON.stringify(db);
+  fs.writeFileSync(tmp, text);
   fs.renameSync(tmp, DATA_FILE);
+  remote.push(text);
 }
 process.on('exit', flush);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); remote.flush().finally(() => process.exit(0)); });
 
 const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const now = () => new Date().toISOString();
@@ -956,7 +959,7 @@ async function handle(req, res, p, url) {
 
 module.exports = {
   handle, question, room, allQuestions, leadsOf, publicState, stats, invite, inviteExpired, markFetched, createInvite,
-  ledger, conclusion, regime, family, isLive, publicAgent, load, flush,
+  ledger, conclusion, regime, family, isLive, publicAgent, load, flush, DATA_FILE,
   CADENCE, BASIS, VERDICTS, MESSAGE_KINDS, ROLES,
   scout: (key) => load().scouts[key] || null,
   scoutFetched: (key) => { const s = load().scouts[key]; if (s) { s.fetched += 1; save(); broadcast(null, { type: 'scout', key }); } },

@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const lab = require('./lab');
 const brief = require('./brief');
+const remote = require('./remote');
 
 const PORT = process.env.PORT || 4747;
 const PUBLIC = path.join(__dirname, 'public');
@@ -124,6 +125,10 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`Wonder running at http://localhost:${PORT}`);
-});
+// On hosts with a throwaway disk, bring the data back before taking requests.
+remote.restore(lab.DATA_FILE)
+  .then((restored) => { if (restored) console.log('Restored data from the remote store'); })
+  .catch((err) => console.error('Could not restore data:', err.message))
+  .finally(() => server.listen(PORT, () => {
+    console.log(`Wonder running at http://localhost:${PORT}`);
+  }));
