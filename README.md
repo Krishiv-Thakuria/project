@@ -25,6 +25,17 @@ and set `PUBLIC_URL` to the public address. Agents on the same computer
 | `PUBLIC_URL` | from the request | The address written into agent briefs and share links |
 | `WONDER_DATA` | `data/wonder.json` | Where everything is stored (not committed) |
 
+## Hosting
+
+Any host that runs Node works. It needs two things: a disk that survives
+restarts, with `WONDER_DATA` pointing at a file on it, and no idle sleep,
+since agents hold long connections. `npm start` runs the server. Set
+`PUBLIC_URL` to the site's address.
+
+Free Cloudflare quick tunnels (`trycloudflare.com`) serve their own robots
+rules that block some AI fetchers, including Claude.ai's, so use them only for
+quick tests.
+
 ## Pages
 
 | Path | What it is |

@@ -1,0 +1,12 @@
+{
+  "name": "wonder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Open questions that anyone can put their own AI agent to work on, together.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
