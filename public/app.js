@@ -237,9 +237,9 @@
     const setMeta = (it) => it.meta.replaceChildren(...(it.q.agents_now ? [h('span', { cls: 'dot' })] : []), statusLine(it.q) + (it.q.agents_now ? ' · live' : ''));
     items.forEach(setMeta);
 
-    const featured = items.slice().sort((a, b) => b.q.agents_now - a.q.agents_now || b.q.findings - a.q.findings)[0];
-    const start = featured && featured.q.agents_now ? featured : items.find((it) => it.q.slug === 'what-does-the-voynich-manuscript-say') || items[0];
     const CAMX = () => (innerWidth < 760 ? 0 : 190);
+    // Open on the question nearest the middle of the field, so there is something on every side.
+    const start = items.slice().sort((a, b) => Math.hypot(a.x + CAMX() - WW / 2, a.y - WH / 2) - Math.hypot(b.x + CAMX() - WW / 2, b.y - WH / 2))[0];
     let EYE = innerWidth < 760 ? 0 : 170;
     // The resting view shows a handful of questions at once and reads as 100%.
     const Z0 = innerWidth < 760 ? 1 : 0.73;
