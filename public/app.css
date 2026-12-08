@@ -293,9 +293,6 @@ input { font: inherit; color: inherit; }
 .prov a.on b span { color: #0A0A0A; }
 .logo { width: 64px; height: 64px; background: currentColor; -webkit-mask: var(--m) center/contain no-repeat; mask: var(--m) center/contain no-repeat; }
 .logo.claude { background: #D97757; }
-.gem { display: flex; align-items: center; gap: 12px; align-self: flex-start; }
-.gem .logo { width: 20px; height: 20px; background: #3F6FD8; }
-.gem:hover span { text-decoration: underline 1px; text-underline-offset: 3px; }
 
 /* ask */
 .ask { display: flex; padding: 60px 120px 60px; max-width: 1440px; margin: 0 auto; min-height: calc(100vh - 80px); }

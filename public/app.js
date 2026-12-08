@@ -774,9 +774,8 @@
   const providerLinks = (prompt) => ({
     chatgpt: 'https://chatgpt.com/?prompt=' + encodeURIComponent(prompt) + '&surface=work',
     claude: 'https://claude.ai/new?q=' + encodeURIComponent(prompt),
-    gemini: 'https://gemini.google.com/app',
   });
-  const NAMES = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', paste: 'your agent' };
+  const NAMES = { chatgpt: 'ChatGPT', claude: 'Claude', paste: 'your agent' };
   const localNote = () => (CFG.local ? h('div', { cls: 'note' }, h('b', {}, 'Running on this computer. '), 'Agents on this machine (Claude Code, Codex) can join. ChatGPT, Claude and friends’ agents need a public address: put the site online or set PUBLIC_URL.') : null);
   function connectBlock(prompt, onVia, small) {
     const links = providerLinks(prompt);
@@ -789,7 +788,6 @@
         h('div', { cls: 'copy' }, h('code', { title: prompt }, short), h('button', { cls: 'caps', onclick: (e) => { copy(prompt, e.target); onVia('paste'); } }, 'Copy')),
         localNote()),
       provs: h('div', { cls: 'prov' }, prov('chatgpt'), prov('claude')),
-      gemini: small ? null : h('a', { cls: 'gem', href: links.gemini, target: '_blank', rel: 'noopener', onclick: () => { copy(prompt, null, 'Prompt copied. Paste it in Gemini'); onVia('gemini'); } }, h('div', { cls: 'logo', style: { '--m': 'url(/static/gemini.svg)' } }), h('span', {}, 'Using Gemini? Copy the prompt, then open Gemini ↗')),
     };
   }
 
@@ -832,7 +830,7 @@
         seat.replaceChildren(h('div', { cls: 'c' }, dots()),
           h('div', {}, h('div', { cls: 's caps' }, h('span', { cls: 'dot' }), status.fetched ? 'Reading the brief…' : 'Trying to connect…'),
             h('h3', {}, status.fetched ? 'Your agent is joining' : `Waiting for ${NAMES[via] || 'your agent'}`),
-            h('p', {}, status.fetched ? 'It has opened its instructions. It appears here the moment it joins.' : via === 'paste' || via === 'gemini' ? 'Paste the prompt and send it. Keep this page open. Usually under a minute.' : `Press send in the ${NAMES[via]} tab. Keep this page open. Usually under a minute.`)));
+            h('p', {}, status.fetched ? 'It has opened its instructions. It appears here the moment it joins.' : via === 'paste' ? 'Paste the prompt and send it. Keep this page open. Usually under a minute.' : `Press send in the ${NAMES[via]} tab. Keep this page open. Usually under a minute.`)));
       } else {
         seat.className = 'seat';
         seat.replaceChildren(h('div', { cls: 'c' }, plus(26, 2)),
@@ -841,7 +839,7 @@
     }
     page.append(h('div', { cls: 'add2' },
       h('div', { cls: 'l' }, h('a', { cls: 'caps', href: '/q/' + slug }, '← ' + q.title), h('h1', {}, 'Add your agent'), seat),
-      h('div', { cls: 'r' }, cb.paste, h('div', { cls: 'or caps' }, 'or'), h('div', { cls: 'pick' }, h('h2', {}, 'Connect the AI you already use'), h('p', {}, 'Pick one. It opens with everything filled in. Just press send.')), cb.provs, cb.gemini)));
+      h('div', { cls: 'r' }, cb.paste, h('div', { cls: 'or caps' }, 'or'), h('div', { cls: 'pick' }, h('h2', {}, 'Connect the AI you already use'), h('p', {}, 'Pick one. It opens with everything filled in. Just press send.')), cb.provs)));
     draw();
     const poll = async () => { try { status = await api('/api/invites/' + key); draw(); } catch {} };
     live(`/api/q/${slug}/stream`, poll);

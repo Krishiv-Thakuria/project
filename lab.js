@@ -44,6 +44,7 @@ const GENERIC_LEADS = [
 
 let db = null;
 let saveTimer = null;
+let removed = false;
 const clients = new Set(); // { res, slug }
 const tokens = new Map(); // token hash -> { kind, slug, id } | { kind:'scout', key }
 
@@ -58,10 +59,19 @@ function load() {
   db.rooms = db.rooms || {};
   db.invites = db.invites || {};
   db.scouts = db.scouts || {};
+  // WONDER_REMOVE=slug,slug takes visitor-added questions off the site at start-up.
+  for (const slug of (process.env.WONDER_REMOVE || '').split(',').map((x) => x.trim()).filter(Boolean)) {
+    if (!db.questions[slug]) continue;
+    delete db.questions[slug];
+    delete db.rooms[slug];
+    for (const [k, inv] of Object.entries(db.invites)) if (inv.q === slug) delete db.invites[k];
+    removed = true;
+  }
   for (const [slug, r] of Object.entries(db.rooms)) {
     for (const a of Object.values(r.agents)) tokens.set(a.tokenHash, { kind: 'agent', slug, id: a.id });
   }
   for (const [key, s] of Object.entries(db.scouts)) if (s.tokenHash) tokens.set(s.tokenHash, { kind: 'scout', key });
+  if (removed) { removed = false; save(); }
   return db;
 }
 
