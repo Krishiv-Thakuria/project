@@ -247,7 +247,16 @@
     const cam = { x: start.x + CAMX(), y: start.y, z: Z0 };
     let vw = innerWidth, vh = innerHeight, minZ = 0.4, focus = null, raf = 0, vel = null, anim = null, paused = false;
     let pend = null, pendT = 0, pendTimer = 0;
-    const wrapD = (d, span) => ((((d + span / 2) % span) + span) % span) - span / 2;
+    // The field has edges: every question keeps its place and nothing repeats.
+    const wrapD = (d) => d;
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const bound = () => {
+      const xs = items.map((it) => it.x + CAMX()), ys = items.map((it) => it.y);
+      // Close in, the view can reach every question; far out it settles on the middle.
+      const tx = Z0 > minZ ? clamp((Z0 - cam.z) / (Z0 - minZ), 0, 1) : 0, ty = tx;
+      cam.x = clamp(cam.x, lerp(Math.min(...xs), WW / 2, tx), lerp(Math.max(...xs), WW / 2, tx));
+      cam.y = clamp(cam.y, lerp(Math.min(...ys), WH / 2, ty), lerp(Math.max(...ys), WH / 2, ty));
+    };
 
     function frame() {
       raf = 0;
@@ -262,6 +271,7 @@
         vel.x *= 0.94; vel.y *= 0.94;
         if (Math.abs(vel.x) + Math.abs(vel.y) < 0.15) vel = null; else tick();
       }
+      bound();
       const z = cam.z;
       const hw = vw / 2, hh = vh / 2;
       const narrow = vw < 760;
@@ -287,8 +297,7 @@
         it.el.style.transform = `translate3d(${(px - size / 2).toFixed(1)}px,${py.toFixed(1)}px,0) translateY(-50%) rotateY(${(-nx * 7).toFixed(2)}deg) rotateX(${(ny * 5).toFixed(2)}deg) scale(${sc.toFixed(4)})`;
         // Chromatic aberration: sharp in the middle, split and soft at the rim.
         const a = Math.round(smooth(0.62, 1.3, r) * 10) / 10;
-        const fade = clamp((WW / 2 - Math.abs(dx)) / 160, 0, 1) * clamp((WH / 2 - Math.abs(dy)) / 100, 0, 1);
-        const op = Math.round(fade * (1 - 0.35 * a) * 50) / 50;
+        const op = Math.round((1 - 0.35 * a) * 50) / 50;
         const key = a + ':' + Math.round(Math.atan2(fy, fx) * 3);
         if (key !== it.last.key) {
           it.last.key = key;
@@ -426,8 +435,7 @@
       }
       c.globalAlpha = 1; c.strokeStyle = '#fff'; c.lineWidth = 2;
       const w = (vw / cam.z) * kx, hgt = (vh / cam.z) * ky;
-      const x0 = (((cam.x % WW) + WW) % WW) * kx - w / 2, y0 = (((cam.y % WH) + WH) % WH) * ky - hgt / 2;
-      for (const ox of [-336, 0, 336]) for (const oy of [-210, 0, 210]) c.strokeRect(x0 + ox, y0 + oy, w, hgt);
+      c.strokeRect(cam.x * kx - w / 2, cam.y * ky - hgt / 2, w, hgt);
     }
     const footEl = h('div', { cls: 'foot' });
     const setFoot = () => (footEl.textContent = `${fmtTokens(totalTokens())} tokens spent · ${today()}`);
