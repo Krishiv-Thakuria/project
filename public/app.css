@@ -482,3 +482,6 @@ input { font: inherit; color: inherit; }
 }
 
 .card .a.long { font-size: 15px; line-height: 23px; font-weight: 400; letter-spacing: 0; }
+
+/* Once an agent has joined, its one-time line is spent: "Add another agent" makes a new one. */
+.add2 .r.spent { opacity: .3; pointer-events: none; user-select: none; }

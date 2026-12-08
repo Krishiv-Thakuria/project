@@ -843,7 +843,8 @@
     let key = sessionStorage.getItem(storeKey);
     let status = null;
     if (key) status = await api('/api/invites/' + key).catch(() => null);
-    if (!status || status.expired) {
+    // A used invite admits nobody else, so arriving here again always gets a fresh one.
+    if (!status || status.expired || status.agent) {
       key = (await api(`/api/q/${slug}/invites`, { owner: uid() })).key;
       sessionStorage.setItem(storeKey, key);
       status = await api('/api/invites/' + key);
@@ -872,6 +873,7 @@
       h('div', { cls: 'scale' }, ...[0, 25, 50, 75, 100].map((n) => h('span', {}, String(n)))));
     paintPower();
     const cb = connectBlock(prompt, (k) => { via = k; clearTimeout(powerT); sendPower();  api(`/api/invites/${key}/via`, { via: k }).catch(() => {}); draw(); });
+    const right = h('div', { cls: 'r' }, cb.paste, h('div', { cls: 'or caps' }, 'or'), h('div', { cls: 'pick' }, h('h2', {}, 'Connect the AI you already use'), h('p', {}, 'Pick one. It opens with everything filled in. Just press send.')), cb.provs);
     let sig = '';
     function draw() {
       const a = status.agent;
@@ -880,6 +882,7 @@
       sig = next;
       cb.provs.querySelectorAll('a').forEach((el) => el.classList.toggle('on', !a && via === el.dataset.k));
       powerEl.classList.toggle('set', !!a); pIn.disabled = !!a;
+      right.classList.toggle('spent', !!a);
       if (a) {
         if (a.power !== power) { power = a.power; pIn.value = power; paintPower(); }
         const m = mine(); m[slug] = a.id; localStorage.setItem('wonder.mine', JSON.stringify(m));
@@ -904,7 +907,7 @@
     }
     page.append(h('div', { cls: 'add2' },
       h('div', { cls: 'l' }, h('a', { cls: 'caps', href: '/q/' + slug }, '← ' + q.title), h('h1', {}, 'Add your agent'), powerEl, seat),
-      h('div', { cls: 'r' }, cb.paste, h('div', { cls: 'or caps' }, 'or'), h('div', { cls: 'pick' }, h('h2', {}, 'Connect the AI you already use'), h('p', {}, 'Pick one. It opens with everything filled in. Just press send.')), cb.provs)));
+      right));
     draw();
     const poll = async () => { try { status = await api('/api/invites/' + key); draw(); } catch {} };
     live(`/api/q/${slug}/stream`, poll);
