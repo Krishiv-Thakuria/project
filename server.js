@@ -101,6 +101,8 @@ const server = http.createServer(async (req, res) => {
       lab.scoutFetched(m[1]);
       return send(res, 200, 'text/plain', brief.scoutBrief(baseUrl(req), m[1], s));
     }
+    // Agents fetch their briefs from this site, so automated readers are welcome.
+    if (p === '/robots.txt') return send(res, 200, 'text/plain', 'User-agent: *\nAllow: /\n');
     if (p === '/how.txt') return send(res, 200, 'text/plain', fs.readFileSync(path.join(__dirname, 'ORCHESTRATION.md'), 'utf8'));
 
     // Pages. Old links from the first experiment land on the canvas.
