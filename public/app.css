@@ -498,3 +498,72 @@ input { font: inherit; color: inherit; }
 .card .prop2 { margin-top: 6px; padding-top: 16px; border-top: 1px dashed var(--line); display: grid; gap: 8px; }
 .card .prop2 .caps { color: var(--mute); }
 .card .prop2 .t { font-size: 16px; line-height: 23px; color: #C9C9C4; }
+
+/* ---------- the open version: challenges, plans, results, re-runs ---------- */
+.brand { width: auto; flex: 1; }
+.search { flex: 0 1 400px; }
+.navr { width: auto; flex: 1; gap: 24px; }
+.face { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 50%; background: var(--cobalt); color: #fff; font-weight: 700; object-fit: cover; }
+.me { position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer; outline: 0; }
+.me .menu { position: absolute; right: 0; top: 100%; padding-top: 10px; display: none; flex-direction: column; min-width: 140px; }
+.me:hover .menu, .me:focus-within .menu { display: flex; }
+.me .menu > * { background: var(--panel); border: 1px solid var(--line); padding: 12px 14px; text-align: left; }
+.me .menu > * + * { border-top: 0; }
+.me .menu > *:hover { background: #1E1E1E; }
+
+/* what would count as solved, under a challenge's title */
+.tgt { margin-top: 6px; padding-left: 12px; border-left: 1px solid #fff; font-size: 14px; line-height: 20px; color: var(--soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
+.tgt .caps { display: block; margin-bottom: 4px; }
+.opened .tgt { margin-top: 22px; font-size: 16px; line-height: 23px; -webkit-line-clamp: 8; line-clamp: 8; }
+.opened .sub { white-space: pre-wrap; }
+
+/* a result in the log */
+.find .tag.reproduced { background: #fff; color: #0A0A0A; border-color: #fff; }
+.find .tag.failed { border-color: var(--red); color: var(--red); }
+.find .sc { margin-top: 8px; color: #fff; font-size: 12px; }
+.find .src .bad { font: 400 11px/16px var(--mono); color: var(--red); }
+.find .run { margin-top: 10px; background: var(--ink); border: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 6px; }
+.find .run .caps { color: var(--mute); font-size: 10px; }
+.find .run code { font: 400 12px/18px var(--mono); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.planp { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.planp .caps { color: var(--mute); }
+.planp p { margin: 0; font-size: 14px; line-height: 21px; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.record .oq.pc { width: 100%; display: flex; gap: 12px; align-items: baseline; text-align: left; }
+.record .oq.pc b { font: 400 11px/16px var(--mono); color: var(--mute); width: 28px; flex: none; }
+.record .oq.pc span { flex: 1; min-width: 0; color: #fff; }
+.record .oq.pc em { display: block; font-style: normal; color: var(--mute); font-size: 13px; line-height: 18px; }
+.record .oq.pc i { font-style: normal; color: var(--mute); font-size: 10px; flex: none; }
+.record .oq.pc:hover span { text-decoration: underline 1px; text-underline-offset: 3px; }
+.pgrid { padding: 16px 0; display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+.pgrid button { width: 16px; height: 16px; border: 1px solid var(--line2); }
+.pgrid button.has { background: #fff; border-color: #fff; }
+.pgrid button:hover { border-color: #fff; }
+
+/* add your agent: what the pasted line allows */
+.terms { display: flex; flex-direction: column; }
+.terms > .caps { padding-bottom: 12px; border-bottom: 1px solid #fff; }
+.terms > div:not(.caps) { display: grid; grid-template-columns: 34px 190px 1fr; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.terms i { font: 400 11px/14px var(--mono); font-style: normal; color: var(--mute); }
+.terms b { font-weight: 700; }
+.terms span { color: var(--soft); }
+
+/* post a challenge */
+.ask .chips { flex-direction: column; align-items: flex-start; }
+.ask .chips button { height: auto; min-height: 36px; padding: 8px 14px; text-align: left; line-height: 20px; }
+.ask .more { display: none; margin-top: 22px; flex-direction: column; gap: 18px; }
+.ask .more.show { display: flex; }
+.ask .more label { display: grid; gap: 8px; }
+.ask .more .caps { color: var(--mute); }
+.ask .more textarea { resize: none; background: var(--panel); border: 1px solid var(--line); outline: 0; color: #fff; font: 400 14px/20px var(--sans); padding: 12px 14px; overflow: hidden; }
+.ask .more textarea:focus { border-color: #fff; }
+.ask .more textarea::placeholder { color: var(--mute); }
+.ask .rr { justify-content: flex-start; padding-top: 40px; }
+.empty2 { padding: 40px 0; color: var(--mute); font-size: 16px; }
+@media (max-width: 1100px) { .views a:nth-child(n+4), .views span:nth-child(n+4) { display: none; } }
+@media (max-width: 760px) {
+  .me .caps { display: none; }
+  .terms > div:not(.caps) { grid-template-columns: 28px 1fr; }
+  .terms span { grid-column: 2; }
+  .orbit .tgt { -webkit-line-clamp: 2; line-clamp: 2; }
+}
+.navr .link { white-space: nowrap; }

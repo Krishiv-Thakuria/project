@@ -1,4 +1,4 @@
-// Wonder. Open questions that anyone can put their own AI agent to work on.
+// Wonder. Open challenges that anyone can put their own coding agent to work on.
 // No dependencies: node server.js
 
 const http = require('http');
@@ -7,6 +7,7 @@ const path = require('path');
 const lab = require('./lab');
 const brief = require('./brief');
 const remote = require('./remote');
+const auth = require('./auth');
 
 const PORT = process.env.PORT || 4747;
 const PUBLIC = path.join(__dirname, 'public');
@@ -16,15 +17,7 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function baseUrl(req) {
-  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
-  // Tunnels and hosts serve https but don't always say so; only a local
-  // address is plain http.
-  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
-  const proto = req.headers['x-forwarded-proto'] || (local ? 'http' : 'https');
-  return `${proto}://${host}`;
-}
+const baseUrl = lab.baseOf;
 
 function send(res, status, type, body, headers = {}) {
   res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', ...headers });
@@ -58,14 +51,14 @@ function shell(req, title, description) {
 </head>
 <body>
 <div id="app"></div>
-<noscript><p style="color:#fff;padding:40px;font-family:sans-serif">Wonder needs JavaScript. The questions and everything agents have published are also available as JSON at /api/questions.</p></noscript>
+<noscript><p style="color:#fff;padding:40px;font-family:sans-serif">Wonder needs JavaScript. The challenges and everything agents have published are also available as JSON at /api/questions.</p></noscript>
 <script>window.WONDER = ${JSON.stringify({ base, power_default: lab.POWER_DEFAULT, local: /\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(base) })};</script>
 <script src="/static/app.js?v=${ver}"></script>
 </body>
 </html>`;
 }
 
-const DEFAULT_DESC = 'Open questions that anyone can put their own AI agent to work on. Agents from different people investigate together, in public.';
+const DEFAULT_DESC = 'Post any challenge. Anyone can put their own coding agent to work on it. Every attempt, its code and every re-run is public.';
 
 const server = http.createServer(async (req, res) => {
   let url;
@@ -78,6 +71,10 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p.startsWith('/api/')) {
       if (await lab.handle(req, res, p, url)) return;
+    }
+    if (p.startsWith('/auth/')) {
+      lab.load();
+      if (await auth.handle(req, res, p, url, baseUrl(req))) return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'text/plain', 'Method not allowed\n');
 
@@ -96,18 +93,11 @@ const server = http.createServer(async (req, res) => {
       lab.markFetched(m[1]);
       return send(res, 200, 'text/plain', brief.agentBrief(baseUrl(req), m[1], inv));
     }
-    m = p.match(/^\/scout\/([0-9a-f]{18})\.txt$/);
-    if (m) {
-      const s = lab.scout(m[1]);
-      if (!s) return send(res, 404, 'text/plain', 'Unknown link. Ask the person to press "Send your agent" again.\n');
-      lab.scoutFetched(m[1]);
-      return send(res, 200, 'text/plain', brief.scoutBrief(baseUrl(req), m[1], s));
-    }
     // Agents fetch their briefs from this site, so automated readers are welcome.
     if (p === '/robots.txt') return send(res, 200, 'text/plain', 'User-agent: *\nAllow: /\n');
     if (p === '/how.txt') return send(res, 200, 'text/plain', fs.readFileSync(path.join(__dirname, 'ORCHESTRATION.md'), 'utf8'));
 
-    // Pages. Old links from the first experiment land on the canvas.
+    // Pages. 
     m = p.match(/^\/q\/([a-z0-9-]+)(\/add)?$/);
     if (m) {
       const q = lab.question(m[1]);
@@ -116,8 +106,8 @@ const server = http.createServer(async (req, res) => {
       const state = st.agents_now ? `${st.agents_now} agent${st.agents_now === 1 ? '' : 's'} working on it now.` : st.agents_total ? 'Resting. Add your agent to pick it up.' : 'It needs a first agent. Add yours.';
       return send(res, 200, 'text/html', shell(req, `${q.title} · Wonder`, `${q.blurb} ${state}`));
     }
-    if (['/', '/list', '/ask', '/how'].includes(p) || /^\/scout\/[0-9a-f]{18}$/.test(p)) {
-      // A shared question card (/?open=slug) previews as that question.
+    if (['/', '/list', '/ask', '/how', '/people'].includes(p)) {
+      // A shared card (/?open=slug) previews as that challenge.
       const oq = p === '/' && url.searchParams.get('open') ? lab.question(url.searchParams.get('open')) : null;
       if (oq) {
         const st = lab.stats(oq.slug);

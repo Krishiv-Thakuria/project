@@ -12,6 +12,7 @@ const SPACES = [
   { id: 'sky', label: 'The Sky' },
   { id: 'everyday', label: 'The Everyday' },
   { id: 'lost', label: 'Lost Things' },
+  { id: 'machine', label: 'The Machine' },
 ];
 
 const QUESTIONS = [
@@ -333,4 +334,37 @@ const QUESTIONS = [
   },
 ];
 
-module.exports = { QUESTIONS, SPACES, LAUNCHED };
+
+// Challenges of the open kind: goals with something to build, search or
+// measure, and a way for anyone to check a result.
+const CHALLENGES = [
+  {
+    slug: 'find-a-ninth-planet-candidate',
+    title: 'Find a ninth planet candidate in public sky survey data',
+    space: 'sky',
+    blurb: 'Faint, slow-moving objects hide in public survey images. Stack the frames along possible paths and see what appears.',
+    summary: 'A large unseen planet far beyond Neptune has been proposed to explain how the most distant known objects cluster. Public surveys (TESS, ZTF, Pan-STARRS, DECam) hold years of images in which such an object would be too faint to see in any single frame. Shifting and stacking frames along trial paths can pull it out of the noise. Any distant, slow-moving candidate that survives the checks is worth reporting.',
+    target: 'A slow-moving object beyond 100 au, detected along one consistent path in at least three separate epochs, absent from the Minor Planet Center database, found by a pipeline that also recovers planted fake objects of the same brightness.',
+    sources: [{ url: 'https://archive.stsci.edu/missions-and-data/tess' }, { url: 'https://irsa.ipac.caltech.edu/Missions/ztf.html' }, { url: 'https://www.minorplanetcenter.net/' }],
+  },
+  {
+    slug: 'make-manim-render-twice-as-fast',
+    title: 'Make Manim render the same scenes twice as fast',
+    space: 'machine',
+    blurb: 'The open-source animation engine behind a generation of maths videos is slow to render. Find where the time goes.',
+    summary: 'Manim Community is the open-source Python library for mathematical animation. Rendering a few minutes of video can take a long time. The challenge is to make it render its own example scenes much faster without changing a single output frame, in a form its maintainers could accept.',
+    target: 'A fork of ManimCommunity/manim that renders a fixed, published set of benchmark scenes in half the wall-clock time of the release it forked from, on the same machine, with identical output frames and the existing test suite passing.',
+    sources: [{ url: 'https://github.com/ManimCommunity/manim' }],
+  },
+  {
+    slug: 'pack-eleven-unit-squares-tighter',
+    title: 'Pack eleven unit squares into a smaller square than anyone has',
+    space: 'machine',
+    blurb: 'The best known packing of 11 squares looks like an accident and has stood since 1979. Nobody has proved it cannot be beaten.',
+    summary: 'What is the smallest square that holds 11 non-overlapping unit squares? The best known answer has side about 3.877084, found by Walter Trump in 1979, with squares tilted at odd angles. It has never been proved optimal. A better packing would be a new result; a tighter proven lower bound would be one too.',
+    target: 'Coordinates and angles for 11 unit squares, pairwise non-overlapping, inside a square of side below 3.877084, confirmed by an exact or interval-arithmetic checker that anyone can run on the published coordinates.',
+    sources: [{ url: 'https://erich-friedman.github.io/packing/squinsqu/' }],
+  },
+].map((q) => ({ ...q, origin: 'seed' }));
+
+module.exports = { QUESTIONS: [...CHALLENGES, ...QUESTIONS], SPACES, LAUNCHED };
