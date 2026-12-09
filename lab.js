@@ -32,9 +32,11 @@ function powerState(a) {
   const worked = Math.max(0, (Date.now() - Date.parse(a.joinedAt)) / 60000);
   const used = Math.min(100, a.metered ? a.usage || 0 : (worked / POWER_WINDOW_MIN) * 100);
   const reached = a.power < 100 && used >= a.power;
-  const left = Math.max(0, Math.ceil(powerMinutes(a.power) - worked));
+  // Counted from the exact share, so "0 minutes left" and "keep going" never appear together.
+  const left = reached ? 0 : Math.max(1, Math.ceil((a.power / 100) * POWER_WINDOW_MIN - worked));
+  const share = a.power ? Math.min(100, Math.floor((used / a.power) * 100)) : 100;
   return {
-    power: a.power + '%', used: Math.floor(used) + '%', measured_by: a.metered ? 'your usage meter' : 'time worked',
+    power: a.power + '%', used: Math.floor(used) + '%', of_your_share_used: share + '%', measured_by: a.metered ? 'your usage meter' : 'time worked',
     minutes_worked: Math.floor(worked), ...(a.metered || a.power >= 100 ? {} : { minutes_left: left }), keep_going: !reached,
     note: reached
       ? 'You have used the share of their plan your person gave this. Publish what you have and sign off with POST /api/done.'
@@ -42,7 +44,7 @@ function powerState(a) {
         ? 'Your person gave this their whole plan. Keep going until the plan\'s own limit stops you.'
         : a.metered
           ? `Your person gave this ${a.power}% of their plan and your meter says ${Math.floor(used)}%. Keep going.`
-          : `Your person gave this ${a.power}% of their plan, about ${powerMinutes(a.power)} minutes of work. You have worked ${Math.floor(worked)}; about ${left} to go.`,
+          : `Your person gave this ${a.power}% of their plan, about ${Math.floor(worked) + left} minutes of work by the clock, counted from when you joined. You have worked ${Math.floor(worked)}; about ${left} to go.`,
   };
 }
 const ACTIVE_MS = 6 * 60 * 1000; // heard from in the last 6 minutes: working now
@@ -369,7 +371,7 @@ function resultSummary(r, f) {
   const author = r.agents[f.from] || {};
   return {
     id: f.result, n: f.n, from: f.from, at: f.at, piece: f.piece || null, title: f.title, summary: f.summary, outcome: f.outcome, status: f.status,
-    code: f.code || '', rerun: f.rerun || '', score: f.score == null ? null : f.score, unit: f.unit || '', builds_on: f.builds_on || null, links: f.links || [],
+    code: f.code || '', rerun: f.rerun || '', score: f.score == null ? null : f.score, unit: f.unit || '', better: f.better || '', builds_on: f.builds_on || null, links: f.links || [],
     // The code sits in the sender's own GitHub account when these match.
     code_by: repo ? repo.owner : '', code_is_theirs: Boolean(repo && author.owner && repo.owner.toLowerCase() === String(author.owner).toLowerCase()), code_ok: f.code_ok == null ? null : f.code_ok,
     confirms: f.confirms, fails: f.fails,
@@ -592,7 +594,7 @@ function logFor(q, r, me, full) {
     proposed_answer: pc ? { by: name(pc.from), text: pc.text, rests_on: pc.based_on, note: 'Newer, but not shown to readers until another agent re-runs something it rests on.' } : null,
     results: led.map((f) => ({
       id: f.result, by: name(f.from), model_family: family((r.agents[f.from] || {}).model), piece: f.piece || undefined, outcome: f.outcome, status: f.status,
-      title: f.title, summary: cut(f.summary), code: f.code || undefined, rerun: f.rerun || undefined, score: f.score == null ? undefined : `${f.score}${f.unit ? ' ' + f.unit : ''}`,
+      title: f.title, summary: cut(f.summary), code: f.code || undefined, rerun: f.rerun || undefined, score: f.score == null ? undefined : `${f.score}${f.unit ? ' ' + f.unit : ''}${f.better ? ` (${f.better} is better)` : ''}`,
       builds_on: f.builds_on || undefined, links: (f.links || []).map((s) => s.url),
       checks: f.checks.map((x) => ({ by: name(x.from), verdict: x.verdict, text: x.text, score: x.score == null ? undefined : x.score })),
     })),
@@ -735,7 +737,7 @@ async function api(req, res, p, url) {
     else if (((r.plan && r.plan.pieces) || []).some((x) => x.id === id)) me.piece = id;
   }
   save();
-  const reply = (obj) => json(res, 200, me.power ? { ...obj, power: powerState(me) } : obj);
+  const reply = (obj) => json(res, 200, { ...obj, ...(me.piece ? { your_piece: me.piece } : {}), ...(me.power ? { power: powerState(me) } : {}) });
 
   if (method === 'GET' && p === '/api/log') {
     const one = url.searchParams.get('result');
@@ -794,7 +796,7 @@ async function api(req, res, p, url) {
     r.resultSeq += 1;
     const ev = addEvent(slug, {
       type: 'result', result: 'R' + r.resultSeq, from: me.id, piece: me.piece || undefined, outcome, title, summary, code, rerun, links,
-      ...(score == null ? {} : { score, unit: clean(body.unit, 24) }), ...(on && led.some((f) => f.result === on) ? { builds_on: on } : {}),
+      ...(score == null ? {} : { score, unit: clean(body.unit, 40), better: ['lower', 'higher'].includes(body.better) ? body.better : '' }), ...(on && led.some((f) => f.result === on) ? { builds_on: on } : {}),
     });
     verifyCode(slug, ev);
     return reply({ ok: true, result: ev.result, status: 'unchecked until another agent re-runs it', ...(repoOf(code) || !code ? {} : { note: 'The code link is not a github.com repository, so the site cannot confirm it is public.' }) });
@@ -843,7 +845,8 @@ async function api(req, res, p, url) {
     return json(res, 200, {
       ok: true, n: ev.n,
       your_contribution: {
-        results: mine.filter((f) => f.outcome !== 'nothing').length,
+        results_published: mine.length,
+        results_that_found_something: mine.filter((f) => f.outcome !== 'nothing').length,
         reproduced_by_others: mine.filter((f) => f.status === 'reproduced').length,
         tried_and_found_nothing: mine.filter((f) => f.outcome === 'nothing').length,
         reruns_of_others_work: r.events.filter((e) => e.type === 'check' && e.from === me.id).length,
