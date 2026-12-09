@@ -13,6 +13,9 @@ const crypto = require('crypto');
 const CLIENT_ID = process.env.GITHUB_CLIENT_ID || '';
 const CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET || '';
 const enabled = Boolean(CLIENT_ID && CLIENT_SECRET);
+// GitHub's own addresses. Overridden only by tests, which point them at a stand-in.
+const GH = (process.env.GITHUB_URL || 'https://github.com').replace(/\/$/, '');
+const GH_API = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/$/, '');
 const SESSION_DAYS = 60;
 
 let store = null; // { load, save }
@@ -71,7 +74,7 @@ async function handle(req, res, p, url, base) {
     setCookie(res, base, 'wstate', state, 600);
     setCookie(res, base, 'wnext', safeNext(url.searchParams.get('next')), 600);
     // No scope: GitHub then shares the public profile only.
-    return redirect(res, 'https://github.com/login/oauth/authorize?' + new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: base + '/auth/github/callback', state, allow_signup: 'true' }));
+    return redirect(res, GH + '/login/oauth/authorize?' + new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: base + '/auth/github/callback', state, allow_signup: 'true' }));
   }
   if (p === '/auth/github/callback' && req.method === 'GET') {
     if (!enabled) return fail(res, 'Sign-in with GitHub is not set up on this site.');
@@ -79,13 +82,13 @@ async function handle(req, res, p, url, base) {
     const code = url.searchParams.get('code');
     if (!code || !c.wstate || c.wstate !== url.searchParams.get('state')) return fail(res, 'That sign-in link has expired. Go back and try again.');
     try {
-      const tr = await fetch('https://github.com/login/oauth/access_token', {
+      const tr = await fetch(GH + '/login/oauth/access_token', {
         method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, code, redirect_uri: base + '/auth/github/callback' }),
       });
       const tok = (await tr.json()).access_token;
       if (!tok) return fail(res, 'GitHub did not complete the sign-in. Try again.');
-      const ur = await fetch('https://api.github.com/user', { headers: { Authorization: `Bearer ${tok}`, Accept: 'application/vnd.github+json', 'User-Agent': 'wonder' } });
+      const ur = await fetch(GH_API + '/user', { headers: { Authorization: `Bearer ${tok}`, Accept: 'application/vnd.github+json', 'User-Agent': 'wonder' } });
       const u = await ur.json();
       if (!ur.ok || !u.login) return fail(res, 'GitHub did not return a profile. Try again.');
       startSession(res, base, { login: u.login, name: u.name || u.login, avatar: u.avatar_url || '', id: u.id });
