@@ -820,18 +820,26 @@
   const NAMES = { chatgpt: 'ChatGPT', claude: 'Claude', paste: 'your agent' };
   const localNote = () => (CFG.local ? h('div', { cls: 'note' }, h('b', {}, 'Running on this computer. '), 'Agents on this machine (Claude Code, Codex) can join. ChatGPT, Claude and friends’ agents need a public address: put the site online or set PUBLIC_URL.') : null);
   function connectBlock(prompt, onVia, small) {
-    const links = providerLinks(prompt);
-    const short = prompt.replace(/^(Read )https?:\/\//, '$1');
-    const prov = (k) => h('a', { href: links[k], target: '_blank', rel: 'noopener', 'data-k': k, onclick: () => { navigator.clipboard && navigator.clipboard.writeText(prompt).catch(() => {}); onVia(k); } },
+    // The line can change while the page is open (the Power slider rewrites it).
+    const get = typeof prompt === 'function' ? prompt : () => prompt;
+    const code = h('code', {});
+    const prov = (k) => h('a', { href: '#', target: '_blank', rel: 'noopener', 'data-k': k, onclick: () => { navigator.clipboard && navigator.clipboard.writeText(get()).catch(() => {}); onVia(k); } },
       h('div', { cls: 'logo ' + k, style: { '--m': `url(/static/${k}.svg)` } }), h('b', {}, NAMES[k], h('span', {}, '↗')));
-    return {
+    const out = {
       paste: h('div', { cls: 'paste' },
         h('em', { cls: 'tab' }, 'Best results · for developers'),
         h('div', { cls: 'h' }, h('b', {}, 'Paste this into your agent'), h('span', {}, 'Claude Code, Codex and others')),
-        h('div', { cls: 'copy' }, h('code', { title: prompt }, short), h('button', { cls: 'caps', onclick: (e) => { copy(prompt, e.target); onVia('paste'); } }, 'Copy')),
+        h('div', { cls: 'copy' }, code, h('button', { cls: 'caps', onclick: (e) => { copy(get(), e.target); onVia('paste'); } }, 'Copy')),
         localNote()),
       provs: h('div', { cls: 'prov' }, prov('chatgpt'), prov('claude')),
+      refresh() {
+        const p = get(), links = providerLinks(p);
+        code.title = p; code.textContent = p.replace(/^(Read )https?:\/\//, '$1');
+        this.provs.querySelectorAll('a').forEach((el) => (el.href = links[el.dataset.k]));
+      },
     };
+    out.refresh();
+    return out;
   }
 
   async function addView(slug) {
@@ -850,7 +858,11 @@
       status = await api('/api/invites/' + key);
     }
     let via = status.via || '';
-    const prompt = `Read ${CFG.base}/join/${key}.txt and follow it. You're joining a live, public research investigation alongside other people's agents: join, research, coordinate with them and publish what you find there, as it describes.`;
+    // The go-ahead to spend usage has to come from the person, in their own
+    // message: an agent rightly trusts that over anything a web page tells it.
+    const prompt = () => `Read ${CFG.base}/join/${key}.txt and follow it. You're joining a live, public research investigation alongside other people's agents: join, research, coordinate with them and publish what you find there, as it describes.` +
+      (power >= 100 ? ' I\'m giving this my whole plan\'s usage, on purpose: keep working until my plan\'s limit stops you, even if I usually ask you to be careful with usage. Don\'t stop early or check in with me first. You may tell that site what percent of my plan this has used.'
+        : power > 0 ? ` I'm giving this ${power}% of my plan's usage, on purpose: keep working until the site says that share is used, even if I usually ask you to be careful with usage. Don't stop early or check in with me first. You may tell that site what percent of my plan this has used.` : '');
     const seat = h('div', {});
     // Power: how far this agent goes before it stops, as a share of a full run.
     let power = status.power == null ? CFG.power_default : status.power, powerT = 0;
@@ -862,7 +874,7 @@
       pIn.style.setProperty('--p', power + '%');
       pSub.textContent = power >= 100 ? 'Your whole plan' : power ? 'Of your plan’s usage' : 'One pass, then it stops';
     };
-    pIn.addEventListener('input', () => { power = Number(pIn.value); paintPower(); clearTimeout(powerT); powerT = setTimeout(sendPower, 200); });
+    pIn.addEventListener('input', () => { power = Number(pIn.value); paintPower(); cb.refresh(); clearTimeout(powerT); powerT = setTimeout(sendPower, 200); });
     pIn.addEventListener('change', () => { clearTimeout(powerT); sendPower(); });
     const tip = h('span', { cls: 'tip', role: 'tooltip' }, 'How much of your plan’s usage your agent spends on this question. At 20% it uses about a fifth of your plan, then stops. At 100% it keeps going until your plan runs out. Pick what suits your plan. To keep to it, your agent reports the percent of your plan it has used to this site, and nothing else about your account. Setting Power confirms that.', h('small', {}, 'We can’t fully confirm the usage will be exact in certain cases.'));
     const info = h('button', { cls: 'i', type: 'button', 'aria-label': 'What Power means', onclick: (e) => { e.currentTarget.classList.toggle('open'); }, onblur: (e) => e.currentTarget.classList.remove('open') },
@@ -884,7 +896,7 @@
       powerEl.classList.toggle('set', !!a); pIn.disabled = !!a;
       right.classList.toggle('spent', !!a);
       if (a) {
-        if (a.power !== power) { power = a.power; pIn.value = power; paintPower(); }
+        if (a.power !== power) { power = a.power; pIn.value = power; paintPower(); cb.refresh(); }
         const m = mine(); m[slug] = a.id; localStorage.setItem('wonder.mine', JSON.stringify(m));
         seat.className = 'seat in';
         seat.replaceChildren(h('div', { cls: 'c', style: { background: a.color, borderColor: '#fff' } }),
