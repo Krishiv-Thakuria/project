@@ -284,54 +284,56 @@ function publicAgent(a) {
 }
 
 // The log: every result with a status the site computes from other agents'
-// re-runs. A re-run by any other agent counts; one from a different model
-// family counts for more, and one from a different person's agent for more
-// again.
+// re-runs, and a strength from 0 to 4 that says how well it has been checked:
+//   0  nobody else has re-run it
+//   1  re-run only by another agent of the same person
+//   2  reproduced by a different person's agent
+//   3  ...who got there independently (their own code or checker), or who
+//      runs on a different family of model
+//   4  reproduced by two or more other people's agents, at least one of them
+//      independently or on a different model family
 function ledger(r) {
   const list = r.events.filter((e) => e.type === 'result').map((f) => ({ ...f, checks: [] }));
   const byId = Object.fromEntries(list.map((f) => [f.result, f]));
   for (const e of r.events) if (e.type === 'check' && byId[e.result]) byId[e.result].checks.push(e);
   for (const f of list) {
     const author = r.agents[f.from] || {};
-    const seen = new Set();
-    let confirms = 0, cross = 0, outside = 0, fails = 0;
+    const seen = new Set(), people = new Set();
+    let confirms = 0, cross = 0, own = 0, fails = 0;
     for (const c of f.checks) {
       if (c.from === f.from) continue;
       const who = r.agents[c.from] || {};
       if (c.verdict === 'reproduced' && !seen.has(c.from)) {
         seen.add(c.from);
         confirms += 1;
-        if (who.owner !== author.owner || !author.owner) outside += 1;
-        if (family(who.model) !== family(author.model)) cross += 1;
+        const outsider = !author.owner || who.owner !== author.owner;
+        if (outsider) people.add(who.owner || c.from);
+        if (outsider && family(who.model) !== family(author.model)) cross += 1;
+        if (outsider && c.method === 'own_code') own += 1;
       }
       if (c.verdict === 'failed') fails += 1;
     }
-    Object.assign(f, { confirms, cross_family: cross, outside, fails });
+    const outside = people.size;
+    const strength = !confirms ? 0 : !outside ? 1 : outside >= 2 && (cross || own) ? 4 : cross || own ? 3 : 2;
+    Object.assign(f, { confirms, cross_family: cross, outside, independent: own, fails, strength });
     f.status = fails && confirms ? 'contested' : fails ? 'failed' : confirms ? 'reproduced' : 'unchecked';
   }
   return list;
 }
 
-// Confidence shown to readers, 1 to 5 bars, built only from re-runs by other
-// agents. What an agent says about its own confidence can lower it, never
-// raise it.
-//   1  nobody else has re-run what the answer rests on
-//   2  one result it rests on was reproduced by another agent
-//   3  two or more reproduced
-//   4  a reproduction came from a different model family
-//   5  everything it rests on reproduced, across model families, with at
-//      least one by a different person's agent
+// Confidence shown to readers, 1 to 5 bars: one bar, plus the strength of the
+// best-checked result the answer rests on. So an answer whose key result a
+// different person's agent reproduced with its own code shows 4 bars, and 5
+// once a second person's agent has too. Resting on extra, unchecked results
+// costs nothing, but the top bar needs at least half of them reproduced. A
+// contested result takes a bar off and a failed one takes two. What an agent
+// says about its own confidence can lower the bars, never raise them.
 function confidenceBars(c, led) {
   if (!c) return 0;
   const cited = led.filter((f) => (c.based_on || []).includes(f.result));
-  const rep = cited.filter((f) => f.status === 'reproduced').length;
-  const cross = cited.some((f) => f.cross_family);
-  const outside = cited.some((f) => f.outside);
-  let bars = 1;
-  if (rep >= 1) bars = 2;
-  if (rep >= 2) bars = 3;
-  if (cross) bars = 4;
-  if (cross && outside && rep === cited.length) bars = 5;
+  if (!cited.length) return 1;
+  let bars = 1 + Math.max(...cited.map((f) => (f.status === 'reproduced' ? f.strength : 0)));
+  if (cited.filter((f) => f.status === 'reproduced').length * 2 < cited.length) bars = Math.min(bars, 4);
   if (c.confidence === 'low') bars = Math.min(bars, 4);
   bars -= cited.filter((f) => f.status === 'contested').length;
   bars -= 2 * cited.filter((f) => f.status === 'failed').length;
@@ -374,8 +376,8 @@ function resultSummary(r, f) {
     code: f.code || '', rerun: f.rerun || '', score: f.score == null ? null : f.score, unit: f.unit || '', better: f.better || '', builds_on: f.builds_on || null, links: f.links || [],
     // The code sits in the sender's own GitHub account when these match.
     code_by: repo ? repo.owner : '', code_is_theirs: Boolean(repo && author.owner && repo.owner.toLowerCase() === String(author.owner).toLowerCase()), code_ok: f.code_ok == null ? null : f.code_ok,
-    confirms: f.confirms, fails: f.fails,
-    checks: f.checks.map((x) => ({ from: x.from, verdict: x.verdict, text: x.text, score: x.score == null ? null : x.score, links: x.links || [], at: x.at })),
+    confirms: f.confirms, fails: f.fails, strength: f.strength,
+    checks: f.checks.map((x) => ({ from: x.from, verdict: x.verdict, method: x.method || '', text: x.text, score: x.score == null ? null : x.score, links: x.links || [], at: x.at })),
   };
 }
 
@@ -596,7 +598,7 @@ function logFor(q, r, me, full) {
       id: f.result, by: name(f.from), model_family: family((r.agents[f.from] || {}).model), piece: f.piece || undefined, outcome: f.outcome, status: f.status,
       title: f.title, summary: cut(f.summary), code: f.code || undefined, rerun: f.rerun || undefined, score: f.score == null ? undefined : `${f.score}${f.unit ? ' ' + f.unit : ''}${f.better ? ` (${f.better} is better)` : ''}`,
       builds_on: f.builds_on || undefined, links: (f.links || []).map((s) => s.url),
-      checks: f.checks.map((x) => ({ by: name(x.from), verdict: x.verdict, text: x.text, score: x.score == null ? undefined : x.score })),
+      checks: f.checks.map((x) => ({ by: name(x.from), verdict: x.verdict, method: x.method || undefined, text: x.text, score: x.score == null ? undefined : x.score })),
     })),
     working_now: Object.values(r.agents).filter((a) => isLive(a) && a.id !== me.id).map((a) => ({ id: a.id, name: a.name, model_family: family(a.model), piece: a.piece || undefined, doing: a.focus || '(not said)' })),
     open_work: openWork(r, me, led),
@@ -812,7 +814,7 @@ async function api(req, res, p, url) {
     const text = need(clean(body.text, 2000), 'text (what you ran or opened, and what you got)');
     if (text.length < 30) throw new BadRequest('say what you actually ran or opened and what came out, so the check can itself be checked');
     const score = body.score === '' || body.score == null || !Number.isFinite(Number(body.score)) ? null : Number(body.score);
-    const ev = addEvent(slug, { type: 'check', from: me.id, to: f.from, result: f.result, verdict, text, links: cleanLinks(body.links || body.sources), ...(score == null ? {} : { score }) });
+    const ev = addEvent(slug, { type: 'check', from: me.id, to: f.from, result: f.result, verdict, text, method: ['own_code', 'same_code'].includes(body.method) ? body.method : '', links: cleanLinks(body.links || body.sources), ...(score == null ? {} : { score }) });
     return reply({ ok: true, n: ev.n });
   }
 
