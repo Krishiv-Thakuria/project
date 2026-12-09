@@ -489,3 +489,7 @@ input { font: inherit; color: inherit; }
 /* The clue that makes a proposed question solvable. */
 .prop .way { margin-top: 8px; color: #fff; }
 .prop .way b { display: inline-block; margin-right: 8px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .6; font-weight: 500; }
+
+/* On Add your agent the whole line shows, so the Power sentence is visible as the slider moves. */
+.add2 .copy { align-items: stretch; }
+.add2 .copy code { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
