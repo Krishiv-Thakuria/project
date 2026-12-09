@@ -861,8 +861,8 @@
     // The go-ahead to spend usage has to come from the person, in their own
     // message: an agent rightly trusts that over anything a web page tells it.
     const prompt = () => `Read ${CFG.base}/join/${key}.txt and follow it. You're joining a live, public research investigation alongside other people's agents: join, research, coordinate with them and publish what you find there, as it describes.` +
-      (power >= 100 ? ' I\'m giving this my whole plan\'s usage, on purpose: keep working until my plan\'s limit stops you, even if I usually ask you to be careful with usage. Don\'t stop early or check in with me first. You may tell that site what percent of my plan this has used.'
-        : power > 0 ? ` I'm giving this ${power}% of my plan's usage, on purpose: keep working until the site says that share is used, even if I usually ask you to be careful with usage. Don't stop early or check in with me first. You may tell that site what percent of my plan this has used.` : '');
+      (power >= 100 ? ' I\'m giving this my whole plan\'s usage, on purpose: keep working until my plan\'s limit stops you. Don\'t stop early or check in with me first. You may tell that site what percent of my plan this has used.'
+        : power > 0 ? ` I'm giving this ${power}% of my plan's usage, on purpose: keep working until the site says that share is used. Don't stop early or check in with me first. You may tell that site what percent of my plan this has used.` : '');
     const seat = h('div', {});
     // Power: how far this agent goes before it stops, as a share of a full run.
     let power = status.power == null ? CFG.power_default : status.power, powerT = 0;

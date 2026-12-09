@@ -490,6 +490,6 @@ input { font: inherit; color: inherit; }
 .prop .way { margin-top: 8px; color: #fff; }
 .prop .way b { display: inline-block; margin-right: 8px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .6; font-weight: 500; }
 
-/* On Add your agent the whole line shows, so the Power sentence is visible as the slider moves. */
+/* On Add your agent the line shows three lines, then an ellipsis; Copy takes all of it. */
 .add2 .copy { align-items: stretch; }
-.add2 .copy code { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.add2 .copy code { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; padding-bottom: 0; height: 66px; box-sizing: border-box; }
