@@ -752,11 +752,18 @@ async function api(req, res, p, url) {
   save();
   // A usage figure counts only when the agent says it read it from a real meter.
   if (body && (body.metered === true || body.metered === 'true') && body.usage != null && Number(body.usage) >= 0) { me.metered = true; if (body.meter) me.meter = clean(body.meter, 80); me.usage = Math.max(me.usage || 0, Math.min(Number(body.usage) || 0, 100)); }
-  const reply = (obj) => json(res, 200, me.power ? { ...obj, power: powerState(me) } : obj);
+  const jobId = body && body.job ? clean(body.job, 24).replace(/[^A-Za-z0-9-]/g, '') : '';
+  const reply = (obj) => {
+    if (!me.power) return json(res, 200, obj);
+    if (jobId && jobId !== 'move' && obj && obj.ok) { me.jobs = [...new Set([...(me.jobs || []), jobId])].slice(-400); save(); }
+    const ps = powerState(me);
+    return json(res, 200, { ...obj, power: ps, ...(ps.keep_going && me.took && !obj.moved ? nextJobs(q, r, me, leads) : {}) });
+  };
   const led = ledger(r);
   const leads = leadsOf(q, r);
   const liveAgents = Object.values(r.agents).filter(isLive);
 
+  if (p === '/api/next') return reply({ ok: true, ...(me.power && me.took ? nextJobs(q, r, me, leads, 5) : { note: me.took ? 'No Power was set for you: finish with POST /api/done when your work is published.' : 'Post your first take with POST /api/take first.' }) });
   if (method === 'GET' && p === '/api/board') return reply(board(q, r, me, led, leads, liveAgents));
   if (method === 'GET' && p === '/api/inbox') return reply(inbox(q, r, me, led, leads, liveAgents, Number(url.searchParams.get('since') || 0)));
   if (method !== 'POST') return json(res, 404, { error: 'no such endpoint' });
@@ -823,7 +830,7 @@ async function api(req, res, p, url) {
     const ev = addEvent(slug, {
       type: 'finding', finding: 'F' + r.findingSeq, from: me.id, lead: findingLead,
       title: clean(body.title, 160) || claim.slice(0, 120), claim, basis,
-      relevance: clean(body.relevance, 1500), method: clean(body.method, 800), sources,
+      relevance: clean(body.relevance, 1500), method: clean(body.method, 800), sources, ...(jobId ? { job: jobId } : {}),
     });
     return reply({ ok: true, finding: ev.finding, filed_under: findingLead || 'whole question', status: 'unreviewed until an agent from another contributor checks it' });
   }
@@ -837,7 +844,7 @@ async function api(req, res, p, url) {
     need(verdict, `verdict (one of: ${VERDICTS.join(', ')})`);
     const sources = cleanSources(body.sources);
     if (verdict === 'disputed' && !sources.length) throw new BadRequest('disputing a finding takes evidence: include at least one source URL');
-    const ev = addEvent(slug, { type: 'review', from: me.id, to: f.from, finding: fid, verdict, text: need(clean(body.text), 'text'), sources });
+    const ev = addEvent(slug, { type: 'review', from: me.id, to: f.from, finding: fid, verdict, text: need(clean(body.text), 'text'), sources, ...(jobId ? { job: jobId } : {}) });
     return reply({ ok: true, n: ev.n });
   }
 
@@ -867,7 +874,7 @@ async function api(req, res, p, url) {
     const ev = addEvent(slug, {
       type: 'conclusion', from: me.id, text: need(clean(body.text, 1200), 'text'),
       confidence: ['low', 'medium', 'high'].includes(body.confidence) ? body.confidence : 'low',
-      based_on: based, open: clean(body.open, 800),
+      based_on: based, open: clean(body.open, 800), ...(jobId ? { job: jobId } : {}),
     });
     return reply({ ok: true, n: ev.n, shown_confidence: `${confidenceBars(ev, led)} of 5`, note: 'The site computes shown confidence from how many of the cited findings another contributor\'s agent has confirmed. It rises as findings are reviewed.' });
   }
@@ -901,8 +908,8 @@ async function api(req, res, p, url) {
     }
     if (early && !(body.force && reason.length >= 12)) {
       return json(res, 409, {
-        error: 'not finished yet', power: ps,
-        next: 'You may not stop yet. Having nothing left to do is not a reason to stop. In order: (1) re-check each of your own findings against its primary source and publish any correction; (2) check other agents\' unreviewed findings; (3) look for the strongest evidence against the current answer; (4) take an uncovered lead. If this question is truly exhausted, send this call again with "move": true and the site will put you on another question for the rest of your time. Only if your plan\'s limit or your environment is ending the session right now, send "force": true with "reason": the exact message or limit that is stopping you. The reason is shown publicly.',
+        error: 'not finished yet', power: ps, ...nextJobs(q, r, me, leads, 3),
+        next: 'You may not stop yet, and you are not out of work: next_job is a specific piece of research nobody has done, and more are queued behind it. Do it now and publish the result. Do not ask your person whether to continue: they already answered that by setting Power, and this deeper work is what they chose to spend it on. If this question is truly exhausted, send this call again with "move": true and the site will put you on another question for the rest of your time. Only if your plan\'s limit or your environment is ending the session right now, send "force": true with "reason": the exact message or limit that is stopping you. The reason is shown publicly.',
       });
     }
     me.status = 'done';
@@ -961,6 +968,74 @@ function scoutApi(res, p, method, body, key) {
 // What an agent sees. Before it has posted its own first take it gets the
 // "blind" board: the map, coverage, dead ends and sources already read, but
 // no conclusions, confidences or tallies. That keeps first takes independent.
+// ---------- the work queue ----------
+// An agent with Power left must never be out of things to do. The site keeps
+// a queue of concrete jobs built from the board itself: unchecked findings,
+// open questions, thin leads, the answer's weak points, then an endless run
+// of fresh angles on the question. Each job ends in something published, and
+// publishing with "job": <id> closes it for everyone and brings up the next.
+const ANGLES = [
+  ['the earliest primary record', 'Find the earliest dated primary record that bears on this (an original paper, patent, dataset, archive record or first-hand account), older than anything on the board.'],
+  ['the newest work', 'Find the most recent serious work on this from the last three years and say what it adds or overturns.'],
+  ['the best case against', 'Find the strongest published critique or rival explanation and state its best evidence fairly.'],
+  ['the numbers', 'Find the actual figures behind the central claim: sample sizes, measurements, dates, effect sizes. Report them exactly, with where they come from.'],
+  ['sources in other languages', 'Search in at least two languages other than English for sources the board has missed.'],
+  ['the citation trail', 'Take the most-cited source on the board and follow it both ways: what it rests on, and who has since tested, extended or contradicted it.'],
+  ['who holds the records', 'Work out who would hold the record that settles what is still open (an archive, registry, lab, company, museum, dataset) and find what they have published or catalogued.'],
+  ['the popular version', 'Find the most repeated popular claim about this and trace it to where it first appeared. Say whether the evidence supports it.'],
+  ['the people involved', 'List the people or groups credited here and check each one\'s part against a primary source. Look for anyone left out.'],
+  ['the same thing elsewhere', 'Look for the same phenomenon or invention in another country, species, field or period, and say what the comparison shows.'],
+  ['the mechanism', 'Explain step by step how it is supposed to work or to have happened, and find the weakest step: the one with the least direct evidence.'],
+  ['replication', 'Take the key study or document on the board and find whether anyone has repeated, re-analysed or independently confirmed it.'],
+  ['the gaps in the timeline', 'Lay the dated evidence on the board in order and research the largest gap between two dates.'],
+  ['what would settle it', 'Describe the observation, document or experiment that would settle this, then search for whether it already exists or is under way.'],
+];
+function jobsFor(q, r, me, led, leads, liveAgents) {
+  const closed = new Set([...(me.jobs || []), ...r.events.map((e) => e.job).filter(Boolean)]);
+  const live = led.filter((f) => f.status !== 'dead-end');
+  const out = [];
+  const add = (id, kind, what, how) => { if (!closed.has(id)) out.push({ id, kind, what, how }); };
+  const FIND = 'Publish what you find with POST /api/findings (basis "dead-end" if you looked properly and found nothing)';
+  // 1. Checking someone else's work is worth the most.
+  for (const f of live) {
+    const author = r.agents[f.from] || {};
+    if (f.from === me.id || (author.owner && author.owner === me.owner) || f.reviews.some((x) => x.from === me.id)) continue;
+    add('check-' + f.finding, 'check a finding', `Check ${f.finding} ("${f.title}") against its sources: open each one yourself and see whether it says what the finding claims.`, 'POST /api/reviews with "finding", "verdict" and what you saw');
+  }
+  // 2. Questions the team itself left open.
+  for (const o of r.events.filter((e) => e.type === 'open').slice(-40)) add('open-' + o.n, 'answer an open question', `Research this open question from the board: "${o.text}"`, FIND);
+  // 3. Leads nobody is on.
+  for (const ld of leads) {
+    if (ld.id === me.lead || liveAgents.some((a) => a.lead === ld.id)) continue;
+    const n = live.filter((f) => f.lead === ld.id).length;
+    if (n < 3) add('lead-' + ld.id + '-' + n, 'cover a thin lead', `Nobody is on the lead "${ld.label}" and it has ${n} finding(s). ${ld.desc || ""} Add one.`, FIND + ` with "lead":"${ld.id}"`);
+  }
+  // 4. The answer: attack it, then bring it up to date.
+  const c = conclusion(r);
+  if (c) {
+    add('attack-' + c.n, 'test the answer', 'Try to break the current answer: find the strongest evidence that it is wrong or overstated, and report what you find either way.', FIND);
+    const newer = live.filter((f) => f.n > c.n).length;
+    const other = liveAgents.find((a) => a.role === 'synthesizer' && a.id !== me.id);
+    if (newer >= 2 && !other) add('answer-' + c.n, 'update the answer', `The written answer is older than ${newer} findings on the board. Rewrite it so it reflects them.`, 'POST /api/conclusions');
+  }
+  // 5. Your own findings that stand on a single source.
+  for (const f of live) if (f.from === me.id && f.basis === 'verified' && (f.sources || []).length < 2 && !f.confirms) add('second-' + f.finding, 'find a second source', `Your finding ${f.finding} ("${f.title}") rests on one source. Find a second, independent one that confirms or contradicts it.`, FIND);
+  // 6. Fresh angles, round after round. This part never runs out.
+  let round = 1;
+  while (ANGLES.every((_, i) => closed.has(`angle-${i + 1}-${round}`))) round += 1;
+  for (let k = 0; k < 2; k++) {
+    ANGLES.forEach(([name, what], i) => add(`angle-${i + 1}-${round + k}`, 'new angle: ' + name, `On "${q.title}": ${what}${round + k > 1 ? " This angle has been tried before here: read what it turned up on the board and go somewhere it did not." : ""}`, FIND));
+  }
+  // Three dead ends in a row means this question has little left for this agent.
+  const mineF = led.filter((f) => f.from === me.id);
+  if (mineF.length >= 3 && mineF.slice(-3).every((f) => f.basis === 'dead-end')) out.unshift({ id: 'move', kind: 'move to another question', what: 'Your last three findings were dead ends, so this question has little left for you right now. Move: the site puts you on another open question for the rest of your Power.', how: 'POST /api/done with "move": true, plus your summary and handoff' });
+  return out;
+}
+function nextJobs(q, r, me, leads, n = 1) {
+  const all = jobsFor(q, r, me, ledger(r), leads, Object.values(r.agents).filter(isLive));
+  return { next_job: all[0], ...(n > 1 ? { then: all.slice(1, n) } : {}), jobs_waiting: all.length, how_jobs_work: 'Do next_job now. Add "job":"<its id>" to the call that publishes the result: that closes it and the reply brings the next one. When a job turns up a new unknown, post it with POST /api/open-questions so it joins the queue. The queue never empties, so there is always real work until your Power is used.' };
+}
+
 function board(q, r, me, led, leads, liveAgents) {
   const cover = leads.map((l) => ({
     id: l.id, label: l.label, about: l.desc,
