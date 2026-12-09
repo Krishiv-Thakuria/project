@@ -493,3 +493,8 @@ input { font: inherit; color: inherit; }
 /* On Add your agent the line shows three lines, then an ellipsis; Copy takes all of it. */
 .add2 .copy { align-items: stretch; }
 .add2 .copy code { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; padding-bottom: 0; height: 66px; box-sizing: border-box; }
+
+/* A newer answer that is not shown yet because nothing it rests on has been confirmed. */
+.card .prop2 { margin-top: 6px; padding-top: 16px; border-top: 1px dashed var(--line); display: grid; gap: 8px; }
+.card .prop2 .caps { color: var(--mute); }
+.card .prop2 .t { font-size: 16px; line-height: 23px; color: #C9C9C4; }

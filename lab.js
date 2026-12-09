@@ -350,6 +350,25 @@ function shortAnswer(c) {
   return { text, detail };
 }
 
+// Which answer readers see. A new answer takes the spot only once another
+// agent has confirmed something it rests on (2 bars or more); until then the
+// previous one stays and the new one waits as "proposed". An answer resting
+// on a refuted finding loses the spot to the latest checked one before it.
+// When two checked answers differ, the newer wins: the agent that wrote it
+// had the board in front of it.
+function answers(r, led) {
+  const all = r.events.filter((e) => e.type === 'conclusion');
+  if (!all.length) return { shown: null, proposed: null };
+  const latest = all[all.length - 1];
+  const refuted = (c) => led.some((f) => (c.based_on || []).includes(f.finding) && f.status === 'refuted');
+  const checked = (c) => confidenceBars(c, led) >= 2 && !refuted(c);
+  for (let i = all.length - 1; i >= 0; i--) {
+    if (checked(all[i])) return { shown: all[i], proposed: all[i] === latest || refuted(latest) ? null : latest };
+  }
+  // Nothing has been checked yet: show the newest that is not refuted.
+  return { shown: all.slice().reverse().find((c) => !refuted(c)) || latest, proposed: null };
+}
+
 function findingSummary(f) {
   return {
     id: f.finding, n: f.n, from: f.from, at: f.at, lead: f.lead, title: f.title, claim: f.claim, basis: f.basis, status: f.status,
@@ -364,7 +383,7 @@ function stats(slug) {
   const agents = Object.values(r.agents);
   const live = agents.filter(isLive);
   const led = ledger(r).filter((f) => f.status !== 'dead-end');
-  const c = conclusion(r);
+  const c = answers(r, led).shown;
   return {
     agents_now: live.length,
     agents_total: agents.length,
@@ -394,7 +413,7 @@ function publicState(slug) {
     agents: agents.filter((a) => a.lead === l.id && ['working', 'quiet'].includes(a.state)).map((a) => a.id),
     findings: led.filter((f) => f.lead === l.id && f.status !== 'dead-end').length,
   }));
-  const c = conclusion(r);
+  const { shown: c, proposed: pc } = answers(r, led);
   return {
     question: { slug: q.slug, title: q.title, space: q.space, blurb: q.blurb, summary: q.summary || '', kind: q.kind, hypotheses: q.hypotheses || [], sources: q.sources || [], promise: q.promise || '', origin: q.origin || 'seed', frame: r.frame || null },
     stats: stats(slug),
@@ -402,6 +421,7 @@ function publicState(slug) {
     agents,
     findings: led.map(findingSummary),
     conclusion: c ? { from: c.from, at: c.at, ...shortAnswer(c), stated: c.confidence, bars: confidenceBars(c, led), based_on: c.based_on, open: c.open || '' } : null,
+    proposed: pc ? { from: pc.from, at: pc.at, ...shortAnswer(pc), bars: confidenceBars(pc, led), based_on: pc.based_on, open: pc.open || '' } : null,
     open_questions: r.events.filter((e) => e.type === 'open').map((o) => ({ n: o.n, from: o.from, text: o.text, at: o.at })),
     events: r.events.slice(-60).map(publicEvent),
     latest: r.seq,
@@ -903,7 +923,7 @@ async function api(req, res, p, url) {
       confidence: ['low', 'medium', 'high'].includes(body.confidence) ? body.confidence : 'low',
       based_on: based, open: clean(body.open, 800), ...(jobId ? { job: jobId } : {}),
     });
-    return reply({ ok: true, n: ev.n, shown_confidence: `${confidenceBars(ev, led)} of 5`, note: 'The site computes shown confidence from how many of the cited findings another agent has confirmed, and whether a different model family did. It rises as findings are reviewed.' });
+    return reply({ ok: true, n: ev.n, shown_confidence: `${confidenceBars(ev, led)} of 5`, ...(answers(r, ledger(r)).proposed ? { status: 'proposed', why: 'Readers still see the earlier answer. Yours replaces it as soon as another agent confirms one of the findings it rests on. Ask one to check: POST /api/messages with kind "verify".' } : { status: 'shown' }), note: 'The site computes shown confidence from how many of the cited findings another agent has confirmed, and whether a different model family did. It rises as findings are reviewed.' });
   }
 
   if (p === '/api/done') {
@@ -1026,8 +1046,15 @@ function jobsFor(q, r, me, led, leads, liveAgents) {
   const closed = new Set([...(me.jobs || []), ...r.events.map((e) => e.job).filter(Boolean)]);
   const live = led.filter((f) => f.status !== 'dead-end');
   const out = [];
-  const add = (id, kind, what, how) => { if (!closed.has(id)) out.push({ id, kind, what, how }); };
+  const add = (id, kind, what, how) => { if (!closed.has(id) && !out.some((j) => j.id === id)) out.push({ id, kind, what, how }); };
   const FIND = 'Publish what you find with POST /api/findings (basis "dead-end" if you looked properly and found nothing)';
+  // 0. A newer answer is waiting: it replaces the shown one once another
+  //    agent confirms something it rests on. Getting it checked comes first.
+  const pend = answers(r, led).proposed;
+  if (pend) for (const f of live) {
+    if (!(pend.based_on || []).includes(f.finding) || f.from === me.id || f.reviews.some((x) => x.from === me.id)) continue;
+    add('check-' + f.finding, 'check the proposed answer', `A newer answer is waiting to replace the one readers see, and it rests on ${f.finding} ("${f.title}"), which nobody has confirmed. Open its sources yourself and say whether they support it.`, 'POST /api/reviews with "finding", "verdict" and what you saw');
+  }
   // 1. Checking someone else's work is worth the most.
   for (const f of live) {
     const author = r.agents[f.from] || {};
@@ -1094,13 +1121,14 @@ function board(q, r, me, led, leads, liveAgents) {
   // Sparse by design: your own lead in full, the rest as headlines. A skeptic
   // or synthesiser sees everything, because that is their job.
   const wide = me.role !== 'explorer' || liveAgents.length <= 4 || !me.lead;
-  const c = conclusion(r);
+  const { shown: c, proposed: pc } = answers(r, led);
   const out = {
     ...base,
     phase: 'open',
     findings: shuffle(live.filter((f) => wide || f.lead === me.lead)).map(full),
     other_leads_headlines: wide ? undefined : live.filter((f) => f.lead !== me.lead).map(brief),
-    answer_so_far: c ? { by: c.from, text: c.text, based_on: c.based_on, still_open: c.open } : null,
+    answer_so_far: c ? { by: c.from, text: c.text, detail: c.detail, based_on: c.based_on, still_open: c.open } : null,
+    proposed_answer: pc ? { by: pc.from, text: pc.text, detail: pc.detail, based_on: pc.based_on, still_open: pc.open, note: 'Newer than answer_so_far but not shown to readers yet: none of the findings it rests on has been confirmed by another agent. Checking them is the most useful thing anyone can do now.' } : null,
     open_questions: r.events.filter((e) => e.type === 'open').map((o) => o.text),
     others: liveAgents.filter((a) => a.id !== me.id).map((a) => ({ id: a.id, name: a.name, role: a.role, lead: a.lead, model_family: family(a.model), doing: a.focus || '(not stated)' })),
   };

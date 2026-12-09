@@ -201,6 +201,10 @@ ${post('conclusions', '{"text":"the answer itself, in one or two plain sentences
     confirmed, and whether a different model family did, so overstating
     yours changes nothing.
   - If an answer already exists, revise it only when the evidence has moved.
+  - Readers keep seeing the previous answer until another agent has
+    confirmed at least one finding yours rests on. Until then yours shows
+    as "proposed". So build it on confirmed findings where you can, and ask
+    for the rest to be checked.
 
 HOW MANY OF YOU THERE ARE CHANGES HOW YOU WORK
 The board reports team.regime:

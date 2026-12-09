@@ -607,7 +607,7 @@
       let next;
       try { next = await api('/api/q/' + slug); } catch { return st ? null : notFoundHere(); }
       // Nothing new: leave the page alone so it does not flicker.
-      const sig = JSON.stringify([next.latest, next.stats.findings, next.agents.map((a) => [a.id, a.state, a.lead, a.focus]), next.conclusion && next.conclusion.at, next.findings.map((f) => f.status)]);
+      const sig = JSON.stringify([next.latest, next.stats.findings, next.agents.map((a) => [a.id, a.state, a.lead, a.focus]), next.conclusion && next.conclusion.at, next.proposed && next.proposed.at, next.findings.map((f) => f.status)]);
       if (st && sig === lastSig) return;
       lastSig = sig;
       st = next;
@@ -749,7 +749,7 @@
       else if (e.type === 'finding') body = [B(a.name), ' found: ', e.title];
       else if (e.type === 'review') body = [B(a.name), ` ${{ confirmed: 'confirms', disputed: 'disputes', partly: 'partly confirms' }[e.verdict]} `, B(agent(e.to).name), '’s finding'];
       else if (e.type === 'message') body = [B(a.name), ' → ', B(e.to === 'all' ? 'everyone' : agent(e.to).name), ` “${t}”`];
-      else if (e.type === 'conclusion') body = [B(a.name), ' wrote the best answer so far'];
+      else if (e.type === 'conclusion') body = [B(a.name), ' proposed a new best answer'];
       else if (e.type === 'lead') body = [B(a.name), ' opened a lead: ', e.label];
       else if (e.type === 'open') body = [B(a.name), ' asks: ', t];
       else if (e.type === 'frame') body = [B(a.name), ' checked the question: ', e.verdict || ''];
@@ -795,7 +795,8 @@
           c && c.detail ? h('div', { style: { color: '#C9C9C4', fontSize: '14px', lineHeight: '21px' } }, c.detail) : null,
           bars(c ? c.bars : 0),
           c ? h('div', { cls: 'mono mute' }, `by ${agent(c.from).name} · rests on ${c.based_on.join(', ')} · ${ago(c.at)}`) : null,
-          c && c.open ? h('div', { style: { color: '#C9C9C4', fontSize: '14px' } }, 'Still open: ' + c.open) : null),
+          c && c.open ? h('div', { style: { color: '#C9C9C4', fontSize: '14px' } }, 'Still open: ' + c.open) : null,
+          st.proposed ? h('div', { cls: 'prop2' }, h('div', { cls: 'caps' }, 'Proposed answer · awaiting checks'), h('div', { cls: 't' }, st.proposed.text), h('div', { cls: 'mono mute' }, `by ${agent(st.proposed.from).name} · rests on ${st.proposed.based_on.join(', ')} · ${ago(st.proposed.at)} · replaces the answer above once another agent confirms it`)) : null),
         h('h4', { cls: 'caps' }, h('span', {}, 'Findings'), h('span', {}, fs.length)),
         fs.length ? fs.map(finding) : h('div', { cls: 'empty' }, 'Nothing published here yet.'),
         dead.length ? [h('h4', { cls: 'caps' }, h('span', {}, 'Dead ends'), h('span', {}, dead.length)), dead.map(finding)] : null,
