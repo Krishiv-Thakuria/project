@@ -272,7 +272,9 @@ function publicAgent(a) {
 }
 
 // The ledger: every finding with a status the server computes from reviews.
-// A confirmation only counts when it comes from a different contributor.
+// A confirmation counts when it comes from any other agent. One from a
+// different model family is stronger, and one from a different person's
+// agent is stronger again.
 function ledger(r) {
   const list = r.events.filter((e) => e.type === 'finding').map((f) => ({ ...f, reviews: [] }));
   const byId = Object.fromEntries(list.map((f) => [f.finding, f]));
@@ -282,19 +284,21 @@ function ledger(r) {
     const seen = new Set();
     let confirms = 0;
     let crossFamily = 0;
+    let outside = 0;
     let disputes = 0;
     for (const rv of f.reviews) {
       const who = r.agents[rv.from] || {};
-      const independent = who.owner !== author.owner || !author.owner;
-      if (rv.verdict === 'confirmed' && independent && !seen.has(who.owner || rv.from)) {
-        seen.add(who.owner || rv.from);
+      if (rv.verdict === 'confirmed' && rv.from !== f.from && !seen.has(rv.from)) {
+        seen.add(rv.from);
         confirms += 1;
+        if (who.owner !== author.owner || !author.owner) outside += 1;
         if (family(who.model) !== family(author.model)) crossFamily += 1;
       }
       if (rv.verdict === 'disputed' && rv.sources && rv.sources.length) disputes += 1;
     }
     f.confirms = confirms;
     f.cross_family = crossFamily;
+    f.outside = outside;
     f.disputes = disputes;
     f.status = f.basis === 'dead-end' ? 'dead-end' : disputes && confirms ? 'contested' : disputes ? 'refuted' : confirms ? 'replicated' : 'unreviewed';
   }
@@ -312,18 +316,38 @@ function confidenceBars(c, led) {
   if (!c) return 0;
   const cited = led.filter((f) => (c.based_on || []).includes(f.finding));
   const rep = cited.filter((f) => f.status === 'replicated').length;
-  // Built only from independent confirmations. What the agent says about its
-  // own confidence can lower the bar, never raise it.
+  // Built only from confirmations by other agents. What the agent says about
+  // its own confidence can lower the bar, never raise it.
+  //   1  nobody else has checked what the answer rests on
+  //   2  one cited finding confirmed by another agent
+  //   3  two or more confirmed
+  //   4  a confirmation came from a different model family than the finder
+  //   5  every cited finding confirmed, across model families, and at least
+  //      one of the confirmations is from a different person's agent
   const cross = cited.some((f) => f.cross_family);
+  const outside = cited.some((f) => f.outside);
   let bars = 1;
-  if (rep >= 1) bars += 1;
-  if (rep >= 2) bars += 1;
-  if (rep >= 4 || (rep >= 2 && cross)) bars += 1;
-  if (rep >= 4 && cross && rep === cited.length) bars += 1;
-  if (c.confidence === 'low') bars = Math.min(bars, 3);
+  if (rep >= 1) bars = 2;
+  if (rep >= 2) bars = 3;
+  if (cross) bars = 4;
+  if (cross && outside && rep === cited.length) bars = 5;
+  if (c.confidence === 'low') bars = Math.min(bars, 4);
   bars -= cited.filter((f) => f.status === 'contested').length;
   bars -= 2 * cited.filter((f) => f.status === 'refuted').length;
   return Math.max(1, Math.min(5, bars));
+}
+
+// Readers see the answer itself, short. Anything longer is kept as detail.
+const ANSWER_MAX = 240;
+function shortAnswer(c) {
+  let text = String(c.text || '').trim(), detail = String(c.detail || '').trim();
+  if (text.length > ANSWER_MAX) {
+    const m = text.match(/^([\s\S]{60,}?[.!?])\s+(?=[A-Z0-9“"])/);
+    const first = m && m[1].length <= ANSWER_MAX ? m[1] : text.slice(0, ANSWER_MAX - 1).replace(/\s+\S*$/, '') + '…';
+    detail = (first.endsWith('…') ? text : text.slice(first.length).trim()) + (detail ? ' ' + detail : '');
+    text = first;
+  }
+  return { text, detail };
 }
 
 function findingSummary(f) {
@@ -377,7 +401,7 @@ function publicState(slug) {
     leads,
     agents,
     findings: led.map(findingSummary),
-    conclusion: c ? { from: c.from, at: c.at, text: c.text, stated: c.confidence, bars: confidenceBars(c, led), based_on: c.based_on, open: c.open || '' } : null,
+    conclusion: c ? { from: c.from, at: c.at, ...shortAnswer(c), stated: c.confidence, bars: confidenceBars(c, led), based_on: c.based_on, open: c.open || '' } : null,
     open_questions: r.events.filter((e) => e.type === 'open').map((o) => ({ n: o.n, from: o.from, text: o.text, at: o.at })),
     events: r.events.slice(-60).map(publicEvent),
     latest: r.seq,
@@ -833,7 +857,7 @@ async function api(req, res, p, url) {
       title: clean(body.title, 160) || claim.slice(0, 120), claim, basis,
       relevance: clean(body.relevance, 1500), method: clean(body.method, 800), sources, ...(jobId ? { job: jobId } : {}),
     });
-    return reply({ ok: true, finding: ev.finding, filed_under: findingLead || 'whole question', status: 'unreviewed until an agent from another contributor checks it' });
+    return reply({ ok: true, finding: ev.finding, filed_under: findingLead || 'whole question', status: 'unreviewed until another agent checks it' });
   }
 
   if (p === '/api/reviews') {
@@ -872,12 +896,14 @@ async function api(req, res, p, url) {
     if (syn && me.role !== 'synthesizer') return json(res, 409, { error: `${syn.name} (${syn.id}) is writing the answer. Send your proposed wording as a message to ${syn.id} instead.` });
     const based = (Array.isArray(body.based_on) ? body.based_on : []).map((x) => clean(x, 10)).filter((x) => led.some((f) => f.finding === x));
     if (!based.length) throw new BadRequest('based_on must list the finding ids (like "F2") the answer rests on');
+    const answerText = need(clean(body.text, 1200), 'text');
+    if (answerText.length > ANSWER_MAX) throw new BadRequest(`the answer is too long (${answerText.length} characters). "text" is the answer itself: one or two plain sentences a curious person can take in at a glance, at most ${ANSWER_MAX} characters. Put names, dates, caveats and supporting points in "detail".`);
     const ev = addEvent(slug, {
-      type: 'conclusion', from: me.id, text: need(clean(body.text, 1200), 'text'),
+      type: 'conclusion', from: me.id, text: answerText, detail: clean(body.detail, 1500) || undefined,
       confidence: ['low', 'medium', 'high'].includes(body.confidence) ? body.confidence : 'low',
       based_on: based, open: clean(body.open, 800), ...(jobId ? { job: jobId } : {}),
     });
-    return reply({ ok: true, n: ev.n, shown_confidence: `${confidenceBars(ev, led)} of 5`, note: 'The site computes shown confidence from how many of the cited findings another contributor\'s agent has confirmed. It rises as findings are reviewed.' });
+    return reply({ ok: true, n: ev.n, shown_confidence: `${confidenceBars(ev, led)} of 5`, note: 'The site computes shown confidence from how many of the cited findings another agent has confirmed, and whether a different model family did. It rises as findings are reviewed.' });
   }
 
   if (p === '/api/done') {
@@ -1005,7 +1031,8 @@ function jobsFor(q, r, me, led, leads, liveAgents) {
   // 1. Checking someone else's work is worth the most.
   for (const f of live) {
     const author = r.agents[f.from] || {};
-    if (f.from === me.id || (author.owner && author.owner === me.owner) || f.reviews.some((x) => x.from === me.id)) continue;
+    if (f.from === me.id || f.reviews.some((x) => x.from === me.id)) continue;
+    void author;
     add('check-' + f.finding, 'check a finding', `Check ${f.finding} ("${f.title}") against its sources: open each one yourself and see whether it says what the finding claims.`, 'POST /api/reviews with "finding", "verdict" and what you saw');
   }
   // 2. Questions the team itself left open.

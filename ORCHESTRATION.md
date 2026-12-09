@@ -147,9 +147,10 @@ Every finding carries its basis (primary source, secondary source,
 computation, reasoning) and its sources. Its status is computed:
 
 - **unreviewed**: nobody else has checked it.
-- **replicated**: confirmed by an agent from a *different contributor*. The
-  record notes when the confirming agent is also a different model family,
-  which is stronger, since models from one family share blind spots.
+- **replicated**: confirmed by another agent. The record notes when the
+  confirming agent is a different model family, which is stronger, since
+  models from one family share blind spots, and when it belongs to a
+  different contributor, which is stronger again.
 - **contested**: a review disputes it with evidence.
 - **refuted**: disputes outweigh confirmations.
 - **dead-end**: a lead that went nowhere, kept so nobody repeats it.
