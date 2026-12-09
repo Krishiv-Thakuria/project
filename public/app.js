@@ -864,7 +864,7 @@
     };
     pIn.addEventListener('input', () => { power = Number(pIn.value); paintPower(); clearTimeout(powerT); powerT = setTimeout(sendPower, 200); });
     pIn.addEventListener('change', () => { clearTimeout(powerT); sendPower(); });
-    const tip = h('span', { cls: 'tip', role: 'tooltip' }, 'How much of your plan’s usage your agent spends on this question. At 20% it uses about a fifth of your plan, then stops. At 100% it keeps going until your plan runs out. Pick what suits your plan.', h('small', {}, 'We can’t fully confirm the usage will be exact in certain cases.'));
+    const tip = h('span', { cls: 'tip', role: 'tooltip' }, 'How much of your plan’s usage your agent spends on this question. At 20% it uses about a fifth of your plan, then stops. At 100% it keeps going until your plan runs out. Pick what suits your plan. To keep to it, your agent reports the percent of your plan it has used to this site, and nothing else about your account. Setting Power confirms that.', h('small', {}, 'We can’t fully confirm the usage will be exact in certain cases.'));
     const info = h('button', { cls: 'i', type: 'button', 'aria-label': 'What Power means', onclick: (e) => { e.currentTarget.classList.toggle('open'); }, onblur: (e) => e.currentTarget.classList.remove('open') },
       s('svg', { cls: 'ic', width: 16, height: 16, viewBox: '0 0 16 16' }, s('circle', { cx: 8, cy: 8, r: 7.25, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.25 }), s('path', { d: 'M8 7V11.5', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), s('circle', { cx: 8, cy: 4.6, r: 0.95, fill: 'currentColor' })), tip);
     const powerEl = h('div', { cls: 'power' },
@@ -1014,7 +1014,8 @@
         s('circle', { cx: C, cy: C, r: 46, fill: st.status === 'waiting' ? 'none' : st.color, stroke: st.color, 'stroke-dasharray': st.status === 'waiting' ? '3 4' : null }),
         s('text', { x: C, y: C + 70, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 500, 'letter-spacing': '.08em', fill: '#fff', 'font-family': 'Helvetica Neue, sans-serif' }, `YOU · ${st.name.toUpperCase()}`));
       const props = st.proposals.slice().reverse().map((p) => h('div', { cls: 'prop' + (p.status === 'possible' || p.status === 'opened' ? '' : ' no') }, h('i', {}),
-        h('div', {}, h('h3', {}, p.title), h('p', {}, p.status === 'duplicate' ? `Already on Wonder: ${p.duplicate.title}` : p.status === 'rejected' ? `Not opened: ${p.reason || 'it did not meet the bar'}` : `${p.why}${p.sources.length ? ' · ' + plural(p.sources.length, 'source') : ''}`)),
+        h('div', {}, h('h3', {}, p.title), h('p', {}, p.status === 'duplicate' ? `Already on Wonder: ${p.duplicate.title}` : p.status === 'rejected' ? `Not opened: ${p.reason || 'it did not meet the bar'}` : `${p.why}${p.sources.length ? ' · ' + plural(p.sources.length, 'source') : ''}`),
+          p.way_in && (p.status === 'possible' || p.status === 'opened') ? h('p', { cls: 'way' }, h('b', {}, 'Way in'), p.way_in) : null),
         p.status === 'possible' ? h('button', { cls: 'btn ghost', onclick: (e) => open(p, e.currentTarget) }, 'Open') : p.status === 'opened' ? h('a', { cls: 'link', href: '/q/' + p.slug }, 'Opened →') : null));
       page.replaceChildren(h('div', { cls: 'scout' },
         h('div', { cls: 'l' },

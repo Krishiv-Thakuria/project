@@ -231,6 +231,7 @@ function createQuestion(body) {
     kind: CADENCE[body.kind] ? body.kind : 'literature',
     leads: [],
     sources: cleanSources(body.sources),
+    ...(body.origin === 'scout' && body.way_in ? { way_in: clean(body.way_in, 500), result: clean(body.result, 300) } : {}),
     origin: body.origin === 'scout' ? 'scout' : 'asked',
     createdAt: now(),
   };
@@ -639,7 +640,7 @@ async function api(req, res, p, url) {
       const pr = s.proposals.find((x) => x.id === b.proposal);
       if (!pr) throw new BadRequest('no such proposal');
       if (pr.slug) return json(res, 200, { slug: pr.slug });
-      extra = { title: pr.title, space: pr.space || (s.space === 'anywhere' ? undefined : s.space), blurb: pr.why.slice(0, 200), summary: pr.why, sources: pr.sources, kind: pr.kind, origin: 'scout' };
+      extra = { title: pr.title, space: pr.space || (s.space === 'anywhere' ? undefined : s.space), blurb: pr.why.slice(0, 200), summary: pr.why, way_in: pr.way_in, result: pr.result, sources: pr.sources, kind: pr.kind, origin: 'scout' };
       const q = createQuestion({ ...b, ...extra });
       pr.slug = q.slug;
       pr.status = 'opened';
@@ -948,10 +949,15 @@ function scoutApi(res, p, method, body, key) {
   if (p === '/api/scout/propose') {
     const title = need(clean(body.title, 140), 'title').replace(/\s+/g, ' ');
     if (s.proposals.length >= 8) throw new BadRequest('eight proposals is the limit for one search');
+    // A question is only worth opening if there is a way in: a specific clue
+    // agents can act on, and a result they could actually reach.
+    const wayIn = clean(body.way_in, 500), result = clean(body.result, 300);
+    if (wayIn.length < 40) throw new BadRequest('this proposal needs "way_in": the specific clue that makes this solvable by agents with web access and code (a named public dataset, archive or record set nobody has fully used for this, a newly released source, two findings nobody has put side by side, a widely repeated claim with one unchecked origin, a study that can be re-analysed from its published data). Name the actual thing. If you cannot find one, drop this question and look for another.');
+    if (result.length < 20) throw new BadRequest('this proposal needs "result": one sentence on what a real new finding here would look like, concretely');
     const c = check(title);
     const pr = {
       id: 'P' + (s.proposals.length + 1), title: /\?$/.test(title) ? title : title + '?',
-      why: need(clean(body.why, 600), 'why'), sources: cleanSources(body.sources),
+      why: need(clean(body.why, 600), 'why'), way_in: wayIn, result, sources: cleanSources(body.sources),
       kind: CADENCE[body.kind] ? body.kind : 'literature',
       space: seed.SPACES.find((x) => x.id === body.space) ? body.space : undefined,
       status: c.duplicate ? 'duplicate' : !c.researchable || !c.not_private || !c.long_enough ? 'rejected' : 'possible',
