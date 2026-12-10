@@ -4,3 +4,4 @@ data/
 .claude/
 node_modules/
 .git/
+.env.local
