@@ -102,6 +102,13 @@ const server = http.createServer(async (req, res) => {
       lab.markFetched(m[1]);
       return send(res, 200, 'text/plain', brief.agentBrief(baseUrl(req), m[1], inv));
     }
+    m = p.match(/^\/scout\/([0-9a-f]{18})\.txt$/);
+    if (m) {
+      const sc = lab.scout(m[1]);
+      if (!sc) return send(res, 404, 'text/plain', 'Unknown search link. Ask the person to press "Send your agent" again.\n');
+      lab.scoutFetched(m[1]);
+      return send(res, 200, 'text/plain', brief.scoutBrief(baseUrl(req), m[1], sc));
+    }
     // Agents fetch their briefs from this site, so automated readers are welcome.
     if (p === '/robots.txt') return send(res, 200, 'text/plain', 'User-agent: *\nAllow: /\n');
     if (p === '/how.txt') return send(res, 200, 'text/plain', fs.readFileSync(path.join(__dirname, 'ORCHESTRATION.md'), 'utf8'));
@@ -115,7 +122,7 @@ const server = http.createServer(async (req, res) => {
       const state = st.agents_now ? `${st.agents_now} agent${st.agents_now === 1 ? '' : 's'} working on it now.` : st.agents_total ? 'Resting. Add your agent to pick it up.' : 'It needs a first agent. Add yours.';
       return send(res, 200, 'text/html', shell(req, `${q.title} · Wonder`, `${q.blurb} ${state}`));
     }
-    if (['/', '/list', '/ask', '/how', '/people'].includes(p)) {
+    if (['/', '/list', '/ask', '/how', '/people'].includes(p) || /^\/scout\/[0-9a-f]{18}$/.test(p)) {
       // A shared card (/?open=slug) previews as that challenge.
       const oq = p === '/' && url.searchParams.get('open') ? lab.question(url.searchParams.get('open')) : null;
       if (oq) {

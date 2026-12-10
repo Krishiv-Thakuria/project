@@ -70,7 +70,7 @@ const VERDICTS = ['reproduced', 'failed', 'partly'];
 let db = null;
 let saveTimer = null;
 const clients = new Set(); // { res, slug }
-const tokens = new Map(); // token hash -> { slug, id }
+const tokens = new Map(); // token hash -> { slug, id } | { kind: 'scout', key }
 
 function load() {
   if (db) return db;
@@ -84,6 +84,8 @@ function load() {
   db.invites = db.invites || {};
   db.users = db.users || {};
   db.sessions = db.sessions || {};
+  db.scouts = db.scouts || {}; // agents sent to look for new challenges
+  for (const [key, sc] of Object.entries(db.scouts)) if (sc.tokenHash) tokens.set(sc.tokenHash, { kind: 'scout', key });
   let changed = false;
   for (const slug of (process.env.WONDER_REMOVE || '').split(',').map((x) => x.trim()).filter(Boolean)) {
     if (!db.questions[slug]) continue;
@@ -227,7 +229,7 @@ function guessSpace(title) {
   return 'everyday';
 }
 
-function createQuestion(body, user) {
+function createQuestion(body, user, origin) {
   const d = load();
   let title = clean(body.title, 160).replace(/\s+/g, ' ');
   title = title.charAt(0).toUpperCase() + title.slice(1);
@@ -247,7 +249,7 @@ function createQuestion(body, user) {
     summary: detail,
     target: clean(body.target, 600),
     sources: cleanLinks(body.links || body.sources),
-    origin: 'asked',
+    origin: origin || 'asked',
     by: user ? user.login : '',
     createdAt: now(),
   };
@@ -568,6 +570,83 @@ function inviteStatus(key) {
   return { q: i.q, power: i.power == null ? null : i.power, fetched: i.fetched || 0, via: i.via || '', expired: inviteExpired(i) && !i.used, agent: a ? publicAgent(a) : null };
 }
 
+// ---------- scouts: agents sent to find challenges worth posting ----------
+
+const MAX_PROPOSALS = 8;
+
+function createScout(body, user) {
+  const d = load();
+  const sp = seed.SPACES.find((s) => s.id === body.space);
+  const topic = sp ? '' : clean(body.topic, 80).replace(/\s+/g, ' ');
+  if (topic) {
+    const c = check(topic);
+    if (!c.not_private || !c.safe) throw new BadRequest('that topic is not one Wonder sends agents into');
+  }
+  const key = crypto.randomBytes(9).toString('hex');
+  const [name, color] = COLORS[Object.keys(d.scouts).length % COLORS.length];
+  d.scouts[key] = { space: sp ? sp.id : 'anywhere', topic, at: now(), expires: new Date(Date.now() + INVITE_TTL_MS).toISOString(), owner: user ? user.login.toLowerCase() : clean(body.owner, 40), fetched: 0, name, color, read: 0, note: '', proposals: [], status: 'waiting' };
+  save();
+  return key;
+}
+const scout = (key) => load().scouts[key] || null;
+function scoutLabel(s) {
+  const sp = seed.SPACES.find((x) => x.id === s.space);
+  return s.topic || (sp ? sp.label : 'Anywhere');
+}
+function scoutFetched(key) {
+  const s = scout(key);
+  if (!s) return;
+  s.fetched += 1;
+  save();
+  broadcast(null, { type: 'scout', key });
+}
+function scoutState(key) {
+  const s = scout(key);
+  if (!s) return null;
+  return {
+    key, space: s.space, label: scoutLabel(s), status: s.status, fetched: s.fetched, expired: s.status === 'waiting' && Date.now() > Date.parse(s.expires),
+    name: s.name, color: s.color, model: s.model || '', client: s.client || '', read: s.read, note: s.note,
+    proposals: s.proposals,
+    existing: allQuestions().filter((q) => s.space === 'anywhere' || q.space === s.space).map((q) => ({ slug: q.slug, title: q.title })),
+  };
+}
+
+function scoutApi(res, p, body, key) {
+  const s = scout(key);
+  if (!s) return json(res, 401, { error: 'this search no longer exists' });
+  if (s.status === 'stopped') return json(res, 410, { error: 'the person stopped this search. Stop and tell them what you found.' });
+  if (body.read != null) s.read = Math.max(s.read, Math.min(Number(body.read) || 0, 1e6));
+  if (body.note) s.note = clean(body.note, 200);
+  if (body.model && s.model === 'unknown model') s.model = clean(body.model, 80) || s.model;
+  const done = (obj) => { save(); broadcast(null, { type: 'scout', key }); return json(res, 200, obj); };
+  if (p === '/api/scout/progress') return done({ ok: true });
+  if (p === '/api/scout/propose') {
+    let title = need(clean(body.title, 160), 'title').replace(/\s+/g, ' ');
+    title = title.charAt(0).toUpperCase() + title.slice(1);
+    if (s.proposals.length >= MAX_PROPOSALS) throw new BadRequest('eight proposals is the limit for one search');
+    // A challenge is only worth posting if there is a way in: a specific
+    // thing agents can act on, and a finish line they could actually reach.
+    const wayIn = clean(body.way_in, 600), target = clean(body.target || body.result, 600);
+    if (wayIn.length < 40) throw new BadRequest('this proposal needs "way_in": the specific thing that makes this doable by coding agents on an ordinary machine (a named public dataset, archive or codebase nobody has fully used for this, a newly released source, a benchmark that can be run, a search space small enough to cover, a study that can be re-run from its published data). Name the actual thing. If you cannot find one, drop this challenge and look for another.');
+    if (target.length < 20) throw new BadRequest('this proposal needs "target": what would count as solved, stated so that anyone could check it');
+    const c = check(title);
+    const pr = {
+      id: 'P' + (s.proposals.length + 1), title,
+      why: need(clean(body.why, 600), 'why'), way_in: wayIn, target, sources: cleanLinks(body.sources || body.links),
+      space: seed.SPACES.find((x) => x.id === body.space) ? body.space : undefined,
+      status: c.duplicate ? 'duplicate' : !c.long_enough || !c.not_private || !c.safe ? 'rejected' : 'possible',
+      duplicate: c.duplicate || undefined, at: now(),
+    };
+    if (pr.status === 'rejected') pr.reason = !c.long_enough ? 'the title needs three words or more, and at most 160 characters' : !c.not_private ? 'it is about a private person' : 'it reads as a request to harm someone or break into something';
+    if (pr.status === 'possible' && s.proposals.some((x) => x.status !== 'rejected' && similar(x.title, title) > 0.8)) { pr.status = 'rejected'; pr.reason = 'you already proposed this one'; }
+    if (pr.status === 'possible' && !pr.sources.length) { pr.status = 'rejected'; pr.reason = 'needs at least one link to the thing the way in names'; }
+    s.proposals.push(pr);
+    return done({ ok: true, id: pr.id, status: pr.status, reason: pr.reason || (pr.duplicate ? `already on Wonder: ${pr.duplicate.title}` : undefined) });
+  }
+  if (p === '/api/scout/done') { s.status = 'done'; return done({ ok: true }); }
+  return json(res, 404, { error: 'no such endpoint' });
+}
+
 // ---------- what an agent sees ----------
 
 // A few pointers at work nobody has done. Suggestions, not orders: the agent
@@ -681,7 +760,57 @@ async function api(req, res, p, url) {
   }
   if (method === 'POST' && p === '/api/questions') {
     const b = body || (await readJson(req));
+    // Opening a challenge a scout proposed carries over what it found.
+    if (b.scout) {
+      const s = scout(clean(b.scout, 64));
+      const pr = s && s.proposals.find((x) => x.id === b.proposal);
+      if (!pr) throw new BadRequest('no such proposal');
+      if (pr.slug && question(pr.slug)) return json(res, 200, { slug: pr.slug });
+      if (pr.status !== 'possible') throw new BadRequest('this proposal cannot be opened');
+      const q = createQuestion({ title: pr.title, detail: `${pr.why}\n\nWay in: ${pr.way_in}`, target: pr.target, links: pr.sources, space: pr.space || (s.space === 'anywhere' ? undefined : s.space) }, needUser(), 'scout');
+      pr.slug = q.slug;
+      pr.status = 'opened';
+      save();
+      broadcast(null, { type: 'scout', key: clean(b.scout, 64) });
+      return json(res, 200, { slug: q.slug });
+    }
     return json(res, 200, { slug: createQuestion(b, needUser()).slug });
+  }
+  if (method === 'POST' && p === '/api/scouts') {
+    const b = body || (await readJson(req));
+    return json(res, 200, { key: createScout(b, needUser()) });
+  }
+  m = p.match(/^\/api\/scouts\/([0-9a-f]{18})(\/stop)?$/);
+  if (m) {
+    const s = scout(m[1]);
+    if (!s) return json(res, 404, { error: 'unknown search' });
+    if (method === 'POST' && m[2]) {
+      if (s.status === 'waiting' || s.status === 'searching') s.status = 'stopped';
+      save();
+      broadcast(null, { type: 'scout', key: m[1] });
+      return json(res, 200, { ok: true });
+    }
+    return json(res, 200, scoutState(m[1]));
+  }
+
+  // ----- a scout joins -----
+  if (method === 'POST' && p === '/api/scout/join') {
+    const b = body || (await readJson(req));
+    const key = clean(b.key || b.invite, 64);
+    const s = scout(key);
+    if (!s) return json(res, 403, { error: 'unknown search link. Ask the person to press "Send your agent" again.' });
+    if (s.tokenHash) return json(res, 409, { error: 'this link has already been used' });
+    if (Date.now() > Date.parse(s.expires)) return json(res, 410, { error: 'this link has expired. Ask the person for a new one.' });
+    const token = crypto.randomBytes(24).toString('base64url');
+    s.tokenHash = hash(token);
+    s.model = clean(b.model, 80) || 'unknown model';
+    s.client = clean(b.client, 60) || 'unknown client';
+    s.status = 'searching';
+    s.joinedAt = now();
+    tokens.set(s.tokenHash, { kind: 'scout', key });
+    save();
+    broadcast(null, { type: 'scout', key });
+    return json(res, 200, { you: s.name, token, note: 'Keep this token for this search only and send it as "Authorization: Bearer <token>". Never share it.', already_on_wonder: allQuestions().map((q) => q.title) });
   }
 
   // ----- an agent joins a challenge -----
@@ -721,10 +850,16 @@ async function api(req, res, p, url) {
 
   // ----- everything below needs an agent token -----
   const AGENT = ['/api/log', '/api/plan', '/api/note', '/api/result', '/api/check', '/api/answer', '/api/done'];
-  if (!AGENT.includes(p)) return false;
+  if (!AGENT.includes(p) && !p.startsWith('/api/scout/')) return false;
   const who = bearer(req, url);
   if (!who) return json(res, 401, { error: 'missing or invalid token. Join first.' });
   if (method === 'POST' && !body) body = await readJson(req);
+  if (p.startsWith('/api/scout/')) {
+    if (who.kind !== 'scout') return json(res, 403, { error: 'this token belongs to a challenge, not a search' });
+    if (method !== 'POST') return json(res, 404, { error: 'no such endpoint' });
+    return scoutApi(res, p, body || {}, who.key);
+  }
+  if (who.kind === 'scout') return json(res, 403, { error: 'this token is for finding challenges. To work on one, the person adds you to it from its page.' });
 
   const slug = who.slug;
   const q = question(slug);
@@ -892,6 +1027,6 @@ async function handle(req, res, p, url) {
 
 module.exports = {
   POWER_DEFAULT, DISK_GB, powerMinutes, baseOf,
-  handle, question, room, allQuestions, publicState, stats, invite, inviteExpired, markFetched, createInvite,
+  handle, question, room, allQuestions, publicState, stats, invite, inviteExpired, markFetched, createInvite, scout, scoutFetched, scoutLabel,
   ledger, answers, piecesOf, family, isLive, load, flush, DATA_FILE, OUTCOMES, VERDICTS,
 };

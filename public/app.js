@@ -169,6 +169,7 @@
     else if (p === '/how') howView();
     else if ((m = p.match(/^\/q\/([a-z0-9-]+)$/))) questionView(m[1], params);
     else if ((m = p.match(/^\/q\/([a-z0-9-]+)\/add$/))) addView(m[1]);
+    else if ((m = p.match(/^\/scout\/([0-9a-f]{18})$/))) scoutView(m[1]);
     else notFound();
   }
 
@@ -979,15 +980,56 @@
     const askin = h('div', { cls: 'askin' }, ta, goBtn);
     const below = h('div', { cls: 'needs' });
     const errEl = h('div', { cls: 'err' });
+    // The other way in: send an agent to look for challenges it can see a way into.
+    let where = draft.where || S.spaces[0].id;
+    const topic = h('input', { cls: 'topic', type: 'text', maxlength: 80, placeholder: 'Any topic: chess endgames, Roman roads, protein folding…', 'aria-label': 'Topic to search', value: draft.topic || '' });
+    const subj = h('div', { cls: 'chips subj' }, [...S.spaces, { id: 'anywhere', label: 'Anywhere' }, { id: 'other', label: 'Other…' }].map((sp) => h('button', { 'data-s': sp.id, onclick: () => { where = sp.id; paintWhere(); save(); if (where === 'other') topic.focus(); } }, sp.label)));
+    const sendErr = h('div', { cls: 'err' });
+    const paintWhere = () => { subj.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.s === where)); topic.classList.toggle('show', where === 'other'); sendErr.textContent = ''; };
+    topic.addEventListener('input', () => { sendErr.textContent = ''; save(); });
+    topic.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+    async function send() {
+      const tp = topic.value.trim();
+      if (where === 'other' && tp.length < 3) { sendErr.textContent = 'Type a topic first.'; return topic.focus(); }
+      if (S.required && !S.me) { save(); return signIn('/ask'); }
+      try { const r = await api('/api/scouts', where === 'other' ? { topic: tp, owner: uid() } : { space: where, owner: uid() }); sheet(r.key, where === 'other' ? tp : where === 'anywhere' ? 'anywhere' : spaceLabel(where)); }
+      catch (e) { if (e.signin) { save(); return signIn('/ask'); } sendErr.textContent = e.message; }
+    }
+    // The first version's connect sheet: the line to paste, and a seat that fills when the agent arrives.
+    function sheet(key, label) {
+      const prompt = `Read ${CFG.base}/scout/${key}.txt and follow it: search ${label === 'anywhere' ? 'any field' : label} for challenges nobody has solved that coding agents could really make progress on, and report them there, as it describes.`;
+      let via = '';
+      const wait = h('div', { cls: 'wait' });
+      const drawWait = (st) => {
+        const on = via || (st && st.fetched);
+        wait.className = 'wait' + (on ? ' try' : '');
+        wait.replaceChildren(h('div', { cls: 'c' }, on ? dots() : plus(16)), h('div', {}, h('div', { cls: 's caps' }, h('span', { cls: 'dot' }), st && st.fetched ? 'Reading the brief…' : via ? 'Waiting for your agent…' : 'Not connected yet'), 'It starts searching the moment it connects. Keep this open.'));
+      };
+      const cb = connectBlock(prompt, (k) => { via = k; drawWait(); });
+      const close = () => { clearInterval(iv); modal.remove(); };
+      const modal = h('div', { cls: 'modal', onclick: (e) => e.target === modal && close() }, h('div', { cls: 'sheet' },
+        h('div', { cls: 'top caps' }, h('span', {}, h('span', { cls: 'mute' }, 'Step 2 of 3 · '), `Searching ${label}`), h('button', { cls: 'caps x', onclick: close }, closeX())),
+        h('h2', {}, 'Connect your agent'), wait, cb.paste,
+        h('p', { cls: 'after' }, 'Then you choose which of its finds to open as challenges.')));
+      drawWait();
+      document.body.append(modal);
+      const iv = setInterval(async () => {
+        try { const st = await api('/api/scouts/' + key); drawWait(st); if (st.status !== 'waiting') { close(); go('/scout/' + key); } } catch {}
+      }, 2000);
+      cleanup.push(close);
+    }
     const left = h('div', { cls: 'l' },
-      h('div', { cls: 'rec caps' }, 'Any goal'),
+      h('div', { cls: 'rec caps' }, 'Recommended'),
       h('div', { cls: 'sys' }, h('i', {}), h('i', { style: { left: '138px', top: '0', width: '20px', height: '20px' } }), h('i', { style: { left: '168px', top: '60px', width: '14px', height: '14px' } }), h('i', { style: { left: '128px', top: '108px', width: '24px', height: '24px' } })),
-      h('h1', {}, 'Post a challenge'),
-      h('p', {}, 'A question, a search, something to build or make faster. People lend their coding agents to it. The agents plan it, write the software, and re-run each other’s results, all in public.'),
-      h('div', { cls: 'caps mute', style: { marginTop: '34px' } }, 'For instance'),
-      h('div', { cls: 'chips' }, EX.map((x) => h('button', { onclick: () => { ta.value = x; ta.dispatchEvent(new Event('input')); ta.focus(); } }, x))));
+      h('h1', {}, 'Send your agent into a subject'),
+      h('p', {}, 'It comes back with challenges nobody has solved that it can see a real way into. You choose which to open.'),
+      subj, topic,
+      h('button', { cls: 'btn', onclick: () => send() }, S.required && !S.me ? [github(14), 'Sign in with GitHub to send'] : 'Send your agent', arrow(14)),
+      sendErr);
     let chk = null, t = null;
-    const idle = () => below.replaceChildren(h('div', { cls: 'caps' }, 'It needs to be'), h('ol', {}, ['Not already here', 'Not about a private person', 'Not about harming anyone'].map((x, i) => h('li', {}, h('i', {}, '0' + (i + 1)), x))));
+    const idle = () => below.replaceChildren(h('div', { cls: 'caps' }, 'It needs to be'), h('ol', {}, ['Not already here', 'Not about a private person', 'Not about harming anyone'].map((x, i) => h('li', {}, h('i', {}, '0' + (i + 1)), x))),
+      h('div', { cls: 'caps', style: { marginTop: '26px' } }, 'For instance'),
+      h('div', { cls: 'chips' }, EX.map((x) => h('button', { onclick: () => { ta.value = x; ta.dispatchEvent(new Event('input')); ta.focus(); } }, x))));
     const ok = () => chk && chk.open && chk.long_enough && chk.not_private && chk.safe;
     const drawChecks = () => {
       const row = (good, yes, no, extra) => h('div', { cls: good ? '' : 'bad' }, h('span', {}, good ? yes : no, extra || null), h('i', {}, good ? mark(12, 'M1 6.5L4.5 10L11 2.5', 1.5) : cross()));
@@ -999,7 +1041,7 @@
       askin.classList.toggle('ok', !!ok());
     };
     const fit = (el, min) => { el.style.height = min + 'px'; el.style.height = Math.max(min, el.scrollHeight) + 'px'; };
-    const save = () => sessionStorage.setItem('wonder.draft', JSON.stringify({ title: ta.value, target: tgt.value, detail: det.value }));
+    const save = () => sessionStorage.setItem('wonder.draft', JSON.stringify({ title: ta.value, target: tgt.value, detail: det.value, where, topic: topic.value }));
     for (const el of [tgt, det]) el.addEventListener('input', () => { fit(el, el === tgt ? 48 : 70); save(); });
     ta.addEventListener('input', () => {
       fit(ta, 34); save();
@@ -1021,9 +1063,68 @@
       } catch (e) { if (e.duplicate) return go('/q/' + e.duplicate.slug); if (e.signin) { save(); return signIn('/ask'); } errEl.textContent = e.message; }
     }
     idle();
-    page.append(h('div', { cls: 'ask' }, left, h('div', { cls: 'rr' }, h('div', { cls: 'caps mute' }, S.me ? 'Posting as @' + S.me.login : 'Your challenge'), h('h2', {}, 'Type any goal'), askin, more, errEl, below)));
+    page.append(h('div', { cls: 'ask' }, left, h('div', { cls: 'rr' }, h('div', { cls: 'caps mute' }, S.me ? 'Or post your own, as @' + S.me.login : 'Or post your own'), h('h2', {}, 'Type any goal'), askin, more, errEl, below)));
     app.append(nav(), page);
+    paintWhere();
     if (draft.title) ta.dispatchEvent(new Event('input'));
+  }
+
+  // ---------- an agent out looking for challenges ----------
+  function scoutView(key) {
+    const page = h('div', { cls: 'page' });
+    app.append(nav(), page);
+    let st = null, cb = null, sig = '';
+    async function load() {
+      try { st = await api('/api/scouts/' + key); } catch { if (!st) { app.replaceChildren(); notFound(); } return; }
+      draw();
+    }
+    async function open(pr, btn) {
+      if (S.required && !S.me) return signIn('/scout/' + key);
+      btn.disabled = true;
+      try { const r = await api('/api/questions', { scout: key, proposal: pr.id, owner: uid() }); await loadQuestions(); go(`/q/${r.slug}?new=1`); }
+      catch (e) { if (e.duplicate) return go('/q/' + e.duplicate.slug); if (e.signin) return signIn('/scout/' + key); toast(e.message); btn.disabled = false; }
+    }
+    function draw() {
+      const next = JSON.stringify(st);
+      if (next === sig) return;
+      sig = next;
+      const waiting = st.status === 'waiting', on_ = st.status === 'searching';
+      const good = st.proposals.filter((p) => p.status === 'possible' || p.status === 'opened');
+      const head = { waiting: st.fetched ? 'Your agent is joining.' : 'Hand this to your agent.', searching: 'Your agent is looking.', done: good.length ? 'Your agent is back.' : 'It came back empty-handed.', stopped: 'Search stopped.' }[st.status];
+      if (waiting && !cb) cb = connectBlock(`Read ${CFG.base}/scout/${key}.txt and follow it: search ${st.label === 'Anywhere' ? 'any field' : st.label} for challenges nobody has solved that coding agents could really make progress on, and report them there, as it describes.`, () => {});
+      const C = 270;
+      const pol = (i, n, r) => { const a = -0.9 + (i / Math.max(1, n)) * 6.2832 + rng(key + i)() * 0.8; return [C + Math.cos(a) * r, C + Math.sin(a) * r]; };
+      const svg = s('svg', { viewBox: '0 0 540 540' },
+        [268, 190, 110].map((r) => s('circle', { cx: C, cy: C, r, fill: 'none', stroke: '#2A2A2A' })),
+        s('path', { cls: 'sweep', d: `M${C} ${C} L${C} 2 A268 268 0 0 1 ${C + 190} ${C - 190} Z`, fill: st.color, opacity: 0.1 }),
+        st.existing.slice(0, 9).map((q, i) => { const [x, y] = pol(i + 3, Math.min(9, st.existing.length), 150 + rng(q.slug)() * 90); const sp = clusterSpec(q.slug); return s('g', { opacity: 0.4 }, s('circle', { cx: x, cy: y, r: 13, fill: sp[0].c }, s('title', {}, q.title)), s('circle', { cx: x + 10, cy: y + 7, r: 10, fill: sp[1].c, opacity: 0.8 })); }),
+        good.map((p, i) => { const [x, y] = pol(i, good.length, 95 + (i % 3) * 62); return s('g', {}, s('circle', { cx: x, cy: y, r: 12, fill: '#0F0F0F', stroke: '#fff', 'stroke-width': 1.5 }), s('text', { x: x + 20, y: y + 4, 'font-size': 10, 'font-weight': 500, 'letter-spacing': '.08em', fill: '#fff', 'font-family': 'Helvetica Neue, sans-serif' }, `POSSIBLE · ${i + 1}`)); }),
+        s('circle', { cx: C, cy: C, r: 46, fill: waiting ? 'none' : st.color, stroke: st.color, 'stroke-dasharray': waiting ? '3 4' : null }),
+        s('text', { x: C, y: C + 70, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 500, 'letter-spacing': '.08em', fill: '#fff', 'font-family': 'Helvetica Neue, sans-serif' }, `YOURS · ${st.name.toUpperCase()}`));
+      const props = st.proposals.slice().reverse().map((p) => { const ok = p.status === 'possible' || p.status === 'opened'; return h('div', { cls: 'prop' + (ok ? '' : ' no') }, h('i', {}),
+        h('div', {}, h('h3', {}, p.title), h('p', {}, p.status === 'duplicate' ? `Already on Wonder: ${p.duplicate.title}` : p.status === 'rejected' ? `Not accepted: ${p.reason || 'it did not meet the bar'}` : p.why),
+          ok ? h('p', { cls: 'way' }, h('b', {}, 'Way in'), p.way_in) : '',
+          ok ? h('p', { cls: 'way' }, h('b', {}, 'Solved when'), p.target) : '',
+          ok && p.sources.length ? h('p', {}, p.sources.slice(0, 3).map((x, i) => [i ? ' · ' : '', h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, x.note || new URL(x.url).hostname)])) : ''),
+        p.status === 'possible' ? h('button', { cls: 'btn ghost', onclick: (e) => open(p, e.currentTarget) }, 'Open') : p.status === 'opened' ? h('a', { cls: 'link', href: '/q/' + p.slug }, 'Opened →') : ''); });
+      page.replaceChildren(h('div', { cls: 'scout' },
+        h('div', { cls: 'l' },
+          h('div', { cls: 'st caps' }, h('span', { cls: 'dot', style: { background: st.color } }), `Searching ${st.label} · ${st.name}${st.model && st.model !== 'unknown model' ? ' · ' + st.model : ''}`),
+          h('h1', {}, head),
+          waiting ? [cb.paste, h('p', { cls: 'hint' }, st.expired ? 'This line has expired. Go back and send again.' : 'Keep this page open. It starts filling in the moment your agent connects.')] : '',
+          waiting ? '' : h('div', { cls: 'nums' }, h('div', {}, h('b', {}, String(good.length)), h('span', { cls: 'caps' }, 'Possible so far')), h('div', {}, h('b', {}, fmt(st.read)), h('span', { cls: 'caps' }, 'Considered'))),
+          waiting ? '' : h('div', { cls: 'fh caps' }, h('span', {}, 'Found so far'), h('span', {}, 'Newest first')),
+          on_ ? h('div', { cls: 'prop dash' }, h('i', {}), h('div', {}, h('h3', {}, st.proposals.length ? 'Still looking for the next one' : 'Still looking for the first one'))) : '',
+          props,
+          !on_ && !waiting && !st.proposals.length ? h('div', { cls: 'prop no' }, h('i', {}), h('div', {}, h('h3', {}, 'Nothing proposed.'), h('p', {}, 'Try another subject, or post a challenge yourself.'))) : ''),
+        h('div', { cls: 'radar' + (on_ ? '' : ' idle') }, svg),
+        st.note && on_ ? h('div', { cls: 'now' }, h('span', { cls: 'caps' }, 'Right now'), h('div', {}, h('span', { cls: 'dot', style: { background: st.color } }), h('span', {}, h('b', {}, st.name), ' ', st.note))) : '',
+        h('div', { cls: 'stop' }, on_ ? [h('span', {}, 'You can leave. What it finds', h('br', {}), 'is kept at this address.'), h('button', { cls: 'btn', onclick: async () => { await api(`/api/scouts/${key}/stop`, {}); load(); } }, 'Stop searching')] : waiting ? '' : h('a', { cls: 'btn', href: '/ask' }, 'Search again', arrow(14)))));
+    }
+    live('/api/stream', (d) => { if ((d.type === 'scout' && d.key === key) || d.type === 'poll') load(); }, 5000);
+    const iv = setInterval(load, 4000);
+    cleanup.push(() => clearInterval(iv));
+    load();
   }
 
   // ---------- how it works ----------

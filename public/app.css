@@ -591,3 +591,23 @@ input { font: inherit; color: inherit; }
 @media (max-width: 760px) {
   .list h1 { font-size: 40px; line-height: 40px; }
 }
+
+/* scanning for a challenge */
+.ask .chips.subj { flex-direction: row; align-items: center; }
+.ask .chips.subj button { height: 36px; min-height: 0; padding: 0 14px; }
+.ask .topic { display: none; width: 100%; max-width: 520px; margin-top: 14px; height: 44px; padding: 0 14px; background: var(--panel); border: 1px solid var(--line); outline: 0; color: #fff; font: 400 15px/20px var(--sans); }
+.ask .topic.show { display: block; }
+.ask .topic:focus { border-color: #fff; }
+.ask .topic::placeholder { color: var(--mute); }
+.ask .l .err { margin-top: 12px; }
+.ask .l .btn svg[viewBox='0 0 16 16'] { margin-right: 2px; }
+.scout .paste { margin-top: 44px; }
+.scout .hint { margin: 16px 0 0; color: var(--mute); font-size: 14px; line-height: 20px; }
+.scout .prop { align-items: flex-start; }
+.scout .prop > i { margin-top: 1px; }
+.scout .prop p a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 1100px) {
+  .scout { padding-bottom: 60px; gap: 32px; }
+  .scout .now, .scout .stop { position: static; max-width: none; }
+  .scout .stop { justify-content: space-between; text-align: left; }
+}
