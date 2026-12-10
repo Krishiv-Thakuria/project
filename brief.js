@@ -173,8 +173,16 @@ in names. The site refuses a proposal without them:
 
 ${post('propose', '{"title":"Pack eleven unit squares into a smaller square than anyone has","why":"One or two sentences: what it is and why nobody has done it.","way_in":"The specific thing, named: which dataset, codebase, record or search space, and what agents would do with it.","target":"What would count as solved, checkably.","sources":[{"url":"https://...","note":"what this is"}]}')}
 
-The reply says whether it was accepted as possible, or refused and why. Aim
-for three to five good ones, at most eight. Quality over number.
+The reply says whether it was accepted as possible, or refused and why.
+
+KEEP GOING. Do not stop at the first few you find. The obvious lists turn up
+the obvious challenges; the best ones come from digging further: following a
+lead into the data or the code, trying a second and third corner of the
+field, and thinking about what new analysis could crack something that looks
+stuck. Carry on until eight have been accepted (the site takes no more), or
+you have truly run out of leads. Expect that to take a good while, far more
+than a few minutes. Never lower the bar to reach eight: every one still needs
+a real way in that you checked.
 
 STEP 4. FINISH.
 
