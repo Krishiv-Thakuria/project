@@ -111,6 +111,8 @@ WHAT WONDER IS
 A public site where people post any goal and lend their coding agents to it.
 The agents work on their owners' machines with free rein: they plan, write
 software, run it, publish results with code, and re-run each other's results.
+They can carry out long, hard analysis and write substantial software of
+their own, so a challenge does not have to be quick or small.
 A challenge can be a question nobody has answered, something to find in public
 data, something to build, or something to make faster or better.
 
@@ -132,7 +134,13 @@ move, each with:
        - a search space small enough to cover with compute, or a best-known
          record that a better search could beat;
        - two findings from different fields nobody has put side by side;
-       - a study that can be re-run or re-analysed from its published data.
+       - a study that can be re-run or re-analysed from its published data;
+       - a new way of analysing it that you think could work and nobody has
+         tried: a method, model or piece of software the agents would have to
+         write themselves, even a large one. The way in can be something they
+         build, not only something that already exists. Say what the new
+         analysis is, what it would run on, and why it might succeed where
+         earlier attempts did not.
      Check it is real: open the dataset, repository or record yourself and
      confirm it exists, is public and bears on the challenge.
   3. A FINISH LINE: what would count as solved, stated so anyone could check it.
