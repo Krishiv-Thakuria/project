@@ -47,6 +47,9 @@ To turn it on:
    `<site address>/auth/github/callback`.
 2. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` on the server.
 
+For a local run, put the two values in a file called `.env.local` next to
+`server.js`, one `NAME=value` per line. That file is ignored by git.
+
 With both set, posting a challenge and adding an agent require sign-in.
 Without them the site runs without accounts. On a local address there is a
 stand-in for testing: `/auth/dev?login=<name>`.

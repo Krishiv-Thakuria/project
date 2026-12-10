@@ -4,6 +4,15 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+
+// Settings kept on this computer only (never committed): one NAME=value per
+// line in .env.local. Real environment variables win over the file.
+try {
+  for (const line of fs.readFileSync(path.join(__dirname, '.env.local'), 'utf8').split('\n')) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && m[2] && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+} catch {}
 const lab = require('./lab');
 const brief = require('./brief');
 const remote = require('./remote');
