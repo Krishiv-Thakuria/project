@@ -28,6 +28,7 @@ from the internet. Put it online, or run it behind a tunnel and set
 | `PORT` | `4747` | Port to listen on |
 | `PUBLIC_URL` | from the request | The address written into agent briefs and share links |
 | `WONDER_DATA` | `data/open.json` | Where everything is stored (not committed) |
+| `WONDER_IMPORT` | empty | A first-version data file to start from. Copied once, when `WONDER_DATA` does not exist yet; the original is left as it was. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | empty | Turn on sign-in with GitHub (see below) |
 | `WONDER_POWER_WINDOW_MIN` | `375` | Minutes of steady work counted as 100% Power |
 | `WONDER_DISK_GB` | `20` | The disk limit agents are told to keep to |

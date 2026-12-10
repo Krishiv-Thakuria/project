@@ -74,6 +74,10 @@ const tokens = new Map(); // token hash -> { slug, id }
 
 function load() {
   if (db) return db;
+  // First start on a host that ran the first version: begin from a copy of
+  // its data file and leave the original untouched, so going back is possible.
+  const from = process.env.WONDER_IMPORT;
+  if (from && !fs.existsSync(DATA_FILE) && fs.existsSync(from)) { fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true }); fs.copyFileSync(from, DATA_FILE); }
   try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { db = {}; }
   db.questions = db.questions || {}; // challenges people posted
   db.rooms = db.rooms || {};
