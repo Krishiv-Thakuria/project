@@ -214,7 +214,7 @@
       h('div', { cls: 'navr' },
         h('div', { cls: 'views caps' }, h('a', { href: '/', cls: active === 'canvas' ? 'on' : '' }, 'Canvas'), h('span', {}, '/'), h('a', { href: '/list', cls: active === 'list' ? 'on' : '' }, 'List')),
         meEl,
-        h('a', { cls: 'btn sm', href: '/ask' }, 'Post a challenge')));
+        h('a', { cls: 'btn sm', href: '/ask' }, h('span', {}, 'Post', h('span', { cls: 'wide' }, ' a challenge')))));
   }
   function bars(n) { return h('div', { cls: 'bars' }, [1, 2, 3, 4, 5].map((i) => h('i', { cls: i <= n ? 'on' : '' }))); }
   function notFound() {
@@ -660,13 +660,19 @@
             h('button', { cls: 'link', onclick: (e) => share(e.target) }, 'Copy link')))));
     }
 
-    function drawOrbit() {
+    function drawOrbit(top) {
       const q = st.question, stats = st.stats;
-      const w = innerWidth, hgt = innerHeight;
-      const narrow = w < 900;
+      const w = innerWidth; let hgt = innerHeight;
+      const narrow = w < 1180, tiny = w < 760;
       const cx = narrow ? w / 2 : Math.max(w * 0.5, 470 + Math.min(270, hgt * 0.3) + 150);
-      const cy = narrow ? hgt * 0.56 : hgt * 0.525;
-      const R = Math.max(110, Math.min(270, hgt * 0.3, narrow ? w * 0.36 : (w - cx) - 190));
+      // On a narrow screen the ring sits in what is left between the heading
+      // (measured after a first draw) and the feed at the bottom.
+      // A short screen gets a taller page that scrolls, rather than a crushed ring.
+      const vh = hgt;
+      if (narrow) hgt = Math.max(vh, Math.round((top || vh * 0.36) + (tiny ? 300 : 440) + 175));
+      const room = narrow ? hgt - 175 - (top || vh * 0.36) : 0;
+      const cy = narrow ? (top || vh * 0.36) + room / 2 + 6 : hgt * 0.525;
+      const R = narrow ? Math.max(64, Math.min(270, w * 0.36, room / 2 - 50)) : Math.max(110, Math.min(270, hgt * 0.3, (w - cx) - 190));
       const r0 = R * 0.26;
       const svg = s('svg', { cls: 'o', viewBox: `0 0 ${w} ${hgt}` });
       const pol = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
@@ -683,17 +689,17 @@
         const edge = a0 + (i / n) * 6.2832;
         const [x1, y1] = pol(edge, r0 + 14), [x2, y2] = pol(edge, R - 10);
         svg.append(s('line', { x1, y1, x2, y2, stroke: '#242424' }));
-        const [lx0, ly0] = pol(mid, R + (narrow ? 40 : 62));
+        const [lx0, ly0] = pol(mid, R + (tiny ? 40 : 62));
         // On a phone the side labels sit on the rim itself; lift them clear of it.
-        const ly = narrow && Math.abs(Math.sin(mid)) < 0.35 ? ly0 - 46 : ly0;
+        const ly = tiny && Math.abs(Math.sin(mid)) < 0.35 ? ly0 - 46 : ly0;
         let anchor = Math.cos(mid) > 0.25 ? 'start' : Math.cos(mid) < -0.25 ? 'end' : 'middle';
         let lx = lx0;
-        if (narrow) { if (lx0 > w * 0.6) { anchor = 'end'; lx = w - 12; } else if (lx0 < w * 0.4) { anchor = 'start'; lx = 12; } }
+        if (tiny) { if (lx0 > w * 0.6) { anchor = 'end'; lx = w - 12; } else if (lx0 < w * 0.4) { anchor = 'start'; lx = 12; } }
         const g = s('g', { cls: 'lead' });
         g.addEventListener('click', () => openLog(l.id));
         const label = l.label.length > 30 ? l.label.slice(0, 28) + '…' : l.label;
-        g.append(s('text', { cls: 'l', x: lx, y: ly, 'text-anchor': anchor, 'font-size': narrow ? 9 : 11, 'font-weight': 500, 'letter-spacing': '.08em' }, label.toUpperCase()),
-          s('text', { x: lx, y: ly + 15, 'text-anchor': anchor, 'font-size': narrow ? 9 : 11, 'font-weight': 500, 'letter-spacing': '.08em', style: 'fill:#8E8E89' }, (l.agents.length ? plural(l.agents.length, 'agent') : l.results ? plural(l.results, 'result') : 'open').toUpperCase()));
+        g.append(s('text', { cls: 'l', x: lx, y: ly, 'text-anchor': anchor, 'font-size': tiny ? 9 : 11, 'font-weight': 500, 'letter-spacing': '.08em' }, label.toUpperCase()),
+          s('text', { x: lx, y: ly + 15, 'text-anchor': anchor, 'font-size': tiny ? 9 : 11, 'font-weight': 500, 'letter-spacing': '.08em', style: 'fill:#8E8E89' }, (l.agents.length ? plural(l.agents.length, 'agent') : l.results ? plural(l.results, 'result') : 'open').toUpperCase()));
         svg.append(g);
         const here = st.agents.filter((a) => a.piece === l.id);
         here.forEach((a, k) => placed.push({ a, ang: mid + (k - (here.length - 1) / 2) * Math.min(0.26, (5.2 / n) / Math.max(1, here.length)), rad: R + (rng(a.id + slug)() - 0.5) * 22 }));
@@ -724,10 +730,10 @@
         const [ix, iy] = pol(pz.ang, r0 + 6);
         if (liveish(a)) svg.insertBefore(s('line', { x1: x, y1: y, x2: ix, y2: iy, stroke: a.color, opacity: 0.16 }), core);
         const g = s('g', { cls: 'ag ' + a.state, style: `animation-delay:${-rng(a.id)() * 5}s` });
-        const rad = narrow ? 14 : 22;
+        const rad = tiny ? 14 : 22;
         if (a.id === me()) g.append(s('circle', { cx: x, cy: y, r: rad + 7, fill: 'none', stroke: '#fff', 'stroke-width': 1.5 }), s('text', { x, y: y + rad + 26, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 500, 'letter-spacing': '.08em' }, 'YOU'));
         g.append(s('circle', { cls: 'body', cx: x, cy: y, r: rad, fill: a.state === 'done' ? 'none' : a.color, stroke: a.color, 'stroke-width': 1.5 }));
-        if (a.by && a.id !== me() && !narrow) g.append(s('text', { x, y: y + rad + 18, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 500, 'letter-spacing': '.08em', style: 'fill:#8E8E89' }, '@' + a.by.login.toUpperCase()));
+        if (a.by && a.id !== me() && !tiny) g.append(s('text', { x, y: y + rad + 18, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 500, 'letter-spacing': '.08em', style: 'fill:#8E8E89' }, '@' + a.by.login.toUpperCase()));
         g.addEventListener('mouseenter', () => showTip(a, x, y));
         g.addEventListener('mouseleave', hideTip);
         g.addEventListener('click', () => openLog('agent:' + a.id));
@@ -740,15 +746,15 @@
         const ang = need ? need._mid + (here ? (here / 2 + 0.6) * Math.min(0.26, 5.2 / n / here) + 0.05 : 0) : f0 + free.length * step;
         const [x, y] = pol(ang, R);
         const g = s('g', { cls: 'addc' });
-        g.append(s('circle', { cx: x, cy: y, r: narrow ? 16 : 24, fill: '#0A0A0A', stroke: '#fff', 'stroke-width': 1.5, 'stroke-dasharray': '3 3.4' }), s('path', { d: `M${x - 7} ${y}H${x + 7}M${x} ${y - 7}V${y + 7}`, stroke: '#fff', 'stroke-width': 1.5 }));
-        if (!narrow && Math.cos(ang) > 0.2) g.append(s('text', { x: x + 38, y: y + 4, 'font-size': 11, 'font-weight': 500, 'letter-spacing': '.08em' }, 'ADD YOUR AGENT'));
+        g.append(s('circle', { cx: x, cy: y, r: tiny ? 16 : 24, fill: '#0A0A0A', stroke: '#fff', 'stroke-width': 1.5, 'stroke-dasharray': '3 3.4' }), s('path', { d: `M${x - 7} ${y}H${x + 7}M${x} ${y - 7}V${y + 7}`, stroke: '#fff', 'stroke-width': 1.5 }));
+        if (!tiny && Math.cos(ang) > 0.2) g.append(s('text', { x: x + 38, y: y + 4, 'font-size': 11, 'font-weight': 500, 'letter-spacing': '.08em' }, 'ADD YOUR AGENT'));
         g.addEventListener('click', () => go(`/q/${slug}/add`));
         svg.append(g);
       }
       const evs = st.events.filter((e) => e.type !== 'join' || st.events.length < 4).slice(-3);
       const target = (st.plan && st.plan.target) || q.target;
       host.className = 'orbit';
-      host.replaceChildren(svg,
+      host.replaceChildren(h('div', { cls: 'oin', style: { height: narrow ? hgt + 'px' : null } }, svg,
         h('div', { cls: 'hd' },
           stats.live ? null : h('div', { cls: 'st caps rest' }, h('span', { cls: 'dot' }), 'Resting'),
           h('h1', {}, q.title),
@@ -758,7 +764,8 @@
             h('button', { cls: 'link', onclick: () => openLog() }, st.answer ? 'Where it stands →' : 'Read the log →'),
             h('button', { cls: 'link', onclick: (e) => share(e.target) }, 'Copy link'))),
         h('div', { cls: 'ticker' }, evs.map(eventLine)),
-        h('a', { cls: 'btn add', href: `/q/${slug}/add` }, plus(11), 'Add your agent'));
+        h('a', { cls: 'btn add', href: `/q/${slug}/add` }, plus(11), 'Add your agent')));
+      if (narrow && top == null) { const hd = host.querySelector('.hd'); if (hd) drawOrbit(Math.round(hd.getBoundingClientRect().bottom)); }
     }
 
     function eventLine(e) {
