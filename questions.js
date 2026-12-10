@@ -7,12 +7,13 @@
 const LAUNCHED = '2026-12-07T00:00:00.000Z';
 
 const SPACES = [
+  { id: 'math', label: 'Mathematics' },
+  { id: 'living', label: 'Biology' },
   { id: 'mind', label: 'The Mind' },
-  { id: 'living', label: 'The Living World' },
-  { id: 'sky', label: 'The Sky' },
+  { id: 'sky', label: 'Space' },
+  { id: 'lost', label: 'History' },
+  { id: 'machine', label: 'Computing' },
   { id: 'everyday', label: 'The Everyday' },
-  { id: 'lost', label: 'Lost Things' },
-  { id: 'machine', label: 'The Machine' },
 ];
 
 const QUESTIONS = [
@@ -359,7 +360,7 @@ const CHALLENGES = [
   {
     slug: 'pack-eleven-unit-squares-tighter',
     title: 'Pack eleven unit squares into a smaller square than anyone has',
-    space: 'machine',
+    space: 'math',
     blurb: 'The best known packing of 11 squares looks like an accident and has stood since 1979. Nobody has proved it cannot be beaten.',
     summary: 'What is the smallest square that holds 11 non-overlapping unit squares? The best known answer has side about 3.877084, found by Walter Trump in 1979, with squares tilted at odd angles. It has never been proved optimal. A better packing would be a new result; a tighter proven lower bound would be one too.',
     target: 'Coordinates and angles for 11 unit squares, pairwise non-overlapping, inside a square of side below 3.877084, confirmed by an exact or interval-arithmetic checker that anyone can run on the published coordinates.',

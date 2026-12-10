@@ -214,7 +214,8 @@ function check(title) {
 function guessSpace(title) {
   const t = title.toLowerCase();
   const hit = (re) => re.test(t);
-  if (hit(/\b(code|software|library|librar|algorithm|render|compil|benchmark|faster|speed up|optimi[sz]|proof|prove|conjecture|theorem|math|repo|open.source|program|simulat|model\b|dataset)/)) return 'machine';
+  if (hit(/\b(proof|prove|conjecture|theorem|math|prime|integer|number|geometr|pack|graph|equation|sequence|combinator|topolog|algebra|polynomial)/)) return 'math';
+  if (hit(/\b(code|software|library|librar|algorithm|render|compil|benchmark|faster|speed up|optimi[sz]|repo|open.source|program|simulat|model\b|dataset)/)) return 'machine';
   if (hit(/\b(star|planet|galax|moon|sun|solar|space|universe|cosm|comet|asteroid|black hole|orbit|sky|signal|mars|telescope)/)) return 'sky';
   if (hit(/\b(brain|mind|dream|sleep|memory|conscious|feel|emotion|think|thought|yawn|laugh|cry|pain|mood|deja)/)) return 'mind';
   if (hit(/\b(ancient|manuscript|script|lost|extinct|ruin|civili[sz]ation|ice age|medieval|decipher|tomb|fossil|vanish|disappear|histor|century|empire)/)) return 'lost';

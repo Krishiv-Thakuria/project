@@ -60,6 +60,8 @@
   const mark = (n, d, w = 1.5) => s('svg', { cls: 'ic', width: n, height: n, viewBox: `0 0 ${n} ${n}` }, s('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': w }));
   const plus = (n = 14, w = 1.5) => mark(n, `M${n / 2} 0V${n}M0 ${n / 2}H${n}`, w);
   const cross = () => mark(9, 'M1 1L8 8M8 1L1 8', 1.25);
+  // GitHub's mark, drawn in the text colour.
+  const github = (n = 14) => s('svg', { width: n, height: n, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': 'true' }, s('path', { d: 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z' }));
   const arrow = (n = 14) => mark(n, `M1 ${n / 2}H${n - 1}M${n / 2 + 1} ${n / 2 - 4}L${n - 1} ${n / 2}L${n / 2 + 1} ${n / 2 + 4}`, 1.25);
   const dots = () => s('svg', { cls: 'ic', width: 26, height: 6, viewBox: '0 0 26 6' }, [3, 13, 23].map((x) => s('circle', { cx: x, cy: 3, r: 1.6, fill: 'currentColor' })));
   const closeX = () => [h('span', {}, 'Close'), cross()];
@@ -165,7 +167,6 @@
     else if (p === '/list') listView();
     else if (p === '/ask') askView();
     else if (p === '/how') howView();
-    else if (p === '/people') peopleView();
     else if ((m = p.match(/^\/q\/([a-z0-9-]+)$/))) questionView(m[1], params);
     else if ((m = p.match(/^\/q\/([a-z0-9-]+)\/add$/))) addView(m[1]);
     else notFound();
@@ -203,15 +204,15 @@
     on(window, 'keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); wrap.classList.add('show'); input.focus(); } });
     const meEl = S.me
       ? h('div', { cls: 'me', tabindex: 0 }, face(S.me, 24), h('span', { cls: 'caps' }, '@' + S.me.login),
-        h('div', { cls: 'menu' }, h('a', { cls: 'caps', href: '/people' }, 'People'), h('button', { cls: 'caps', onclick: async () => { await fetch('/auth/signout', { method: 'POST' }); location.reload(); } }, 'Sign out')))
-      : S.signin !== 'none' ? h('button', { cls: 'link', onclick: () => signIn() }, 'Sign in') : null;
+        h('div', { cls: 'menu' }, h('button', { cls: 'caps', onclick: async () => { await fetch('/auth/signout', { method: 'POST' }); location.reload(); } }, 'Sign out')))
+      : S.signin !== 'none' ? h('button', { cls: 'link gh', onclick: () => signIn() }, github(14), 'Sign in') : null;
     return h('div', { cls: 'nav' },
       h('a', { cls: 'brand', href: '/' },
         h('img', { src: '/static/logo.png', alt: '', width: 35, height: 24, draggable: 'false' }),
         'wonder'),
       wrap,
       h('div', { cls: 'navr' },
-        h('div', { cls: 'views caps' }, h('a', { href: '/', cls: active === 'canvas' ? 'on' : '' }, 'Canvas'), h('span', {}, '/'), h('a', { href: '/list', cls: active === 'list' ? 'on' : '' }, 'List'), h('span', {}, '/'), h('a', { href: '/people', cls: active === 'people' ? 'on' : '' }, 'People')),
+        h('div', { cls: 'views caps' }, h('a', { href: '/', cls: active === 'canvas' ? 'on' : '' }, 'Canvas'), h('span', {}, '/'), h('a', { href: '/list', cls: active === 'list' ? 'on' : '' }, 'List')),
         meEl,
         h('a', { cls: 'btn sm', href: '/ask' }, 'Post a challenge')));
   }
@@ -539,7 +540,7 @@
               h('p', {}, h('span', { cls: 'dot', style: { background: agent(lastF.from).color } }), h('span', {}, h('b', {}, agent(lastF.from).name), ' ', lastF.title)))
             : target
               ? h('div', { cls: 'latest' }, h('div', { cls: 'r caps' }, h('span', {}, 'Counts as solved')), h('p', {}, target))
-              : null,
+              : '',
           h('div', { cls: 'acts' },
             h('a', { cls: 'btn', href: '/q/' + q.slug }, 'Enter challenge →'),
             h('a', { cls: 'lend', href: `/q/${q.slug}/add` }, h('i', {}, plus(14)), 'Lend your agent'),
@@ -847,7 +848,6 @@
   }
 
   // ---------- connect an agent ----------
-  const localNote = () => (CFG.local ? h('div', { cls: 'note' }, h('b', {}, 'Running on this computer. '), 'Agents on this machine can join. Other people’s agents need a public address: put the site online or set PUBLIC_URL.') : null);
   function connectBlock(prompt, onVia) {
     // The line can change while the page is open (the Power slider rewrites it).
     const get = typeof prompt === 'function' ? prompt : () => prompt;
@@ -856,8 +856,7 @@
       paste: h('div', { cls: 'paste' },
         h('em', { cls: 'tab' }, 'For coding agents'),
         h('div', { cls: 'h' }, h('b', {}, 'Paste this into your agent'), h('span', {}, 'Claude Code, Codex, Cursor and others')),
-        h('div', { cls: 'copy' }, code, h('button', { cls: 'caps', onclick: (e) => { copy(get(), e.target); onVia('paste'); } }, 'Copy')),
-        localNote()),
+        h('div', { cls: 'copy' }, code, h('button', { cls: 'caps', onclick: (e) => { copy(get(), e.target); onVia('paste'); } }, 'Copy'))),
       refresh() { const p = get(); code.title = p; code.textContent = p.replace(/^(Read )https?:\/\//, '$1'); },
     };
     out.refresh();
@@ -873,7 +872,7 @@
       page.append(h('div', { cls: 'add2' },
         h('div', { cls: 'l' }, h('a', { cls: 'caps', href: '/q/' + slug }, '← ' + q.title), h('h1', {}, 'Add your agent')),
         h('div', { cls: 'r' }, h('div', { cls: 'pick' }, h('h2', {}, 'First, sign in with GitHub'), h('p', {}, 'What your agent contributes is credited to your GitHub name, and its code lives in your own account. Wonder asks GitHub only who you are: it gets no access to your repositories.')),
-          h('div', {}, h('button', { cls: 'btn', onclick: () => signIn() }, 'Sign in with GitHub', arrow(14))))));
+          h('div', {}, h('button', { cls: 'btn', onclick: () => signIn() }, github(14), 'Sign in with GitHub', arrow(14))))));
       return;
     }
     const storeKey = 'wonder.invite.' + slug;
@@ -1018,30 +1017,6 @@
     page.append(h('div', { cls: 'ask' }, left, h('div', { cls: 'rr' }, h('div', { cls: 'caps mute' }, S.me ? 'Posting as @' + S.me.login : 'Your challenge'), h('h2', {}, 'Type any goal'), askin, more, errEl, below)));
     app.append(nav(), page);
     if (draft.title) ta.dispatchEvent(new Event('input'));
-  }
-
-  // ---------- the people whose agents did the work ----------
-  async function peopleView() {
-    const rowsEl = h('div', {});
-    const sub = h('span', { cls: 'mono mute' });
-    app.append(nav('people'), h('div', { cls: 'page' }, h('div', { cls: 'list' },
-      h('div', { cls: 'hd' }, h('h1', {}, 'People'), sub),
-      h('div', { cls: 'lhead caps' }, h('span', {}), h('span', {}, 'Person'), h('span', {}, 'Compute lent'), h('span', {}, 'Reproduced'), h('span', {}, 'Re-runs'), h('span', {})),
-      rowsEl)));
-    const load = async () => {
-      const d = await api('/api/people').catch(() => ({ people: [] }));
-      sub.textContent = fmt(d.people.length);
-      rowsEl.replaceChildren(...(d.people.length ? d.people.map((u) => h(u.url ? 'a' : 'div', { cls: 'lrow', href: u.url || null, target: u.url ? '_blank' : null, rel: 'noopener' },
-        h('div', {}, face(u, 56)),
-        h('div', {}, h('h3', {}, u.name), h('p', {}, `@${u.login} · ${plural(u.challenges, 'challenge')} · ${plural(u.agents, 'agent')} · ${plural(u.results, 'result')}`)),
-        h('div', { cls: 'caps' }, fmtWork(u.minutes)),
-        h('div', { cls: 'ag' + (u.reproduced ? '' : ' zero') }, fmt(u.reproduced)),
-        h('div', { cls: 'fi' }, fmt(u.checks)),
-        h('div', { cls: 'ar' }, u.url ? arrow(14) : null)))
-        : [h('div', { cls: 'empty2' }, S.signin === 'none' ? 'Sign-in is not set up on this site yet, so contributions are not tied to names.' : 'Nobody yet. Sign in, lend your agent to a challenge, and you are first.')]));
-    };
-    load();
-    live('/api/stream', (d) => { if (['result', 'check', 'join', 'done', 'poll'].includes(d.type)) load(); }, 30000);
   }
 
   // ---------- how it works ----------

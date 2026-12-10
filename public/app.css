@@ -567,3 +567,5 @@ input { font: inherit; color: inherit; }
   .orbit .tgt { -webkit-line-clamp: 2; line-clamp: 2; }
 }
 .navr .link { white-space: nowrap; }
+.link.gh { display: inline-flex; align-items: center; gap: 7px; }
+.btn svg[viewBox='0 0 16 16'] { margin-right: 2px; }
