@@ -623,7 +623,11 @@ function scoutApi(res, p, body, key) {
   if (p === '/api/scout/propose') {
     let title = need(clean(body.title, 160), 'title').replace(/\s+/g, ' ');
     title = title.charAt(0).toUpperCase() + title.slice(1);
-    if (s.proposals.length >= MAX_PROPOSALS) throw new BadRequest('eight proposals is the limit for one search');
+    // Only accepted ones count towards the eight; refused and duplicate ones
+    // do not use up a place, but a search cannot send proposals without end.
+    const kept = s.proposals.filter((x) => x.status === 'possible' || x.status === 'opened').length;
+    if (kept >= MAX_PROPOSALS) throw new BadRequest('eight accepted proposals is the limit for one search');
+    if (s.proposals.length >= MAX_PROPOSALS * 4) throw new BadRequest('this search has sent too many proposals');
     // A challenge is only worth posting if there is a way in: a specific
     // thing agents can act on, and a finish line they could actually reach.
     const wayIn = clean(body.way_in, 600), target = clean(body.target || body.result, 600);
