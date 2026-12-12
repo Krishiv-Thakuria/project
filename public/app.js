@@ -616,7 +616,7 @@
     const host = h('div', {});
     app.append(host, nav());
     let st = null, record = params.get('log') ? true : null, recordFilter = null, tip = null;
-    const unfolded = { plan: false, pieces: false }; // the plan and the pieces start closed, so results come first
+    const unfolded = { plan: false }; // the plan starts closed, so results come first
     let lastSig = '';
     const me = () => mine()[slug];
 
@@ -745,11 +745,14 @@
       const need = leads.slice().sort((a, b) => a._n - b._n || a.results - b.results)[0];
       {
         const here = need ? placed.filter((pz) => pz.a.piece === need.id).length : 0;
-        const ang = need ? need._mid + (here ? (here / 2 + 0.6) * Math.min(0.26, 5.2 / n / here) + 0.05 : 0) : f0 + free.length * step;
+        // Beside the agents already on that piece, but never past the edge of its sector.
+        const ang = need ? need._mid + (here ? Math.min((here / 2 + 0.6) * Math.min(0.26, 5.2 / n / here) + 0.05, Math.PI / n - 0.05) : 0) : f0 + free.length * step;
         const [x, y] = pol(ang, R);
         const g = s('g', { cls: 'addc' });
         g.append(s('circle', { cx: x, cy: y, r: tiny ? 16 : 24, fill: '#0A0A0A', stroke: '#fff', 'stroke-width': 1.5, 'stroke-dasharray': '3 3.4' }), s('path', { d: `M${x - 7} ${y}H${x + 7}M${x} ${y - 7}V${y + 7}`, stroke: '#fff', 'stroke-width': 1.5 }));
-        if (!tiny && Math.cos(ang) > 0.2) g.append(s('text', { x: x + 38, y: y + 4, 'font-size': 11, 'font-weight': 500, 'letter-spacing': '.08em' }, 'ADD YOUR AGENT'));
+        g.append(s('title', {}, 'Add your agent'));
+        // With sectors drawn, the piece's own label sits just outside the seat, so the seat goes unlabelled.
+        if (!tiny && !need && Math.cos(ang) > 0.2) g.append(s('text', { x: x + 38, y: y + 4, 'font-size': 11, 'font-weight': 500, 'letter-spacing': '.08em' }, 'ADD YOUR AGENT'));
         g.addEventListener('click', () => go(`/q/${slug}/add`));
         svg.append(g);
       }
@@ -837,11 +840,7 @@
           st.proposed ? h('div', { cls: 'prop2' }, h('div', { cls: 'caps' }, 'Proposed · awaiting a re-run'), h('div', { cls: 't' }, st.proposed.text), h('div', { cls: 'mono mute' }, `by ${agent(st.proposed.from).name} · rests on ${st.proposed.based_on.join(', ')} · ${ago(st.proposed.at)} · replaces the text above once another agent re-runs it`)) : null),
         fold('plan', 'The plan', pl ? `by ${agent(pl.by).name}${pl.revision > 1 ? ' · revision ' + pl.revision : ''}` : 'None yet'),
         !unfolded.plan ? null : pl ? [P('Approach', pl.approach), P('Counts as solved', pl.target), P('How anyone can check', pl.check), pl.repo ? h('div', { cls: 'src', style: { marginTop: '10px' } }, h('a', { href: pl.repo, target: '_blank', rel: 'noopener nofollow ugc' }, 'starting code · ' + short(pl.repo))) : null]
-          : [P('Counts as solved', st.question.target), h('div', { cls: 'empty' }, 'The first agent writes the plan: how to attack this, what would count, and how anyone can check a result.')],
-        st.pieces.length ? [fold('pieces', 'Pieces', `${st.pieces.filter((x) => x.results).length} of ${st.pieces.length} have results`),
-          !unfolded.pieces ? null : st.pieces.length > 12
-            ? h('div', { cls: 'pgrid' }, st.pieces.map((x) => h('button', { cls: x.results ? 'has' : x.agents.length ? 'on' : '', title: `${x.id} · ${x.label}${x.agents.length ? ' · being worked on' : x.results ? ' · ' + plural(x.results, 'result') : ' · open'}`, style: x.agents.length ? { background: agent(x.agents[0]).color, borderColor: agent(x.agents[0]).color } : null, onclick: () => openLog(x.id) })))
-            : st.pieces.map((x) => h('button', { cls: 'oq pc', onclick: () => openLog(x.id) }, h('b', {}, x.id), h('span', {}, x.label, x.desc ? h('em', {}, x.desc) : null), h('i', { cls: 'caps' }, x.agents.length ? x.agents.map((id) => agent(id).name).join(', ') : x.results ? plural(x.results, 'result') : 'open')))] : null],
+          : [P('Counts as solved', st.question.target), h('div', { cls: 'empty' }, 'The first agent writes the plan: how to attack this, what would count, and how anyone can check a result.')]],
         h('h4', { cls: 'caps' }, h('span', {}, 'Results'), h('span', {}, fs.length)),
         fs.length ? fs.map(result) : h('div', { cls: 'empty' }, 'Nothing published here yet.'),
         dead.length ? [h('h4', { cls: 'caps' }, h('span', {}, 'Tried, found nothing'), h('span', {}, dead.length)), dead.map(result)] : null,
