@@ -237,6 +237,10 @@ input { font: inherit; color: inherit; }
 .record h2 { margin: 14px 0 0; font: 700 30px/32px var(--sans); letter-spacing: -.03em; }
 .record h4 { margin: 34px 0 0; padding-bottom: 10px; border-bottom: 1px solid #fff; display: flex; justify-content: space-between; }
 .record h4 span:last-child { color: var(--mute); }
+.record h4.fold { display: block; padding: 0; }
+.record h4.fold button { width: 100%; padding: 0 0 10px; display: flex; justify-content: space-between; color: #fff; cursor: pointer; text-align: left; }
+.record h4.fold i { display: inline-block; width: 22px; text-align: right; font-style: normal; color: #fff; font-size: 14px; }
+.record h4.fold button:hover span:first-child { text-decoration: underline 1px; text-underline-offset: 3px; }
 .record .card { margin-top: 20px; }
 .find { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .find .who { display: flex; align-items: center; gap: 8px; color: var(--mute); }

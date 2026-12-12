@@ -616,6 +616,7 @@
     const host = h('div', {});
     app.append(host, nav());
     let st = null, record = params.get('log') ? true : null, recordFilter = null, tip = null;
+    const unfolded = { plan: false, pieces: false }; // the plan and the pieces start closed, so results come first
     let lastSig = '';
     const me = () => mine()[slug];
 
@@ -821,6 +822,8 @@
       };
       const P = (k, v) => (v ? h('div', { cls: 'planp' }, h('span', { cls: 'caps' }, k), h('p', {}, v)) : null);
       const pl = st.plan;
+      const fold = (key, name, info) => h('h4', { cls: 'caps fold' }, h('button', { cls: 'caps', 'aria-expanded': String(unfolded[key]), onclick: () => { unfolded[key] = !unfolded[key]; drawRecord(); } },
+        h('span', {}, name), h('span', {}, info, h('i', {}, unfolded[key] ? '−' : '+'))));
       const el = h('div', { cls: 'record' },
         h('div', { cls: 'top caps' }, h('span', {}, st.question.title), h('button', { cls: 'caps x', onclick: () => { record = null; el.remove(); } }, closeX())),
         h('h2', {}, title),
@@ -832,11 +835,11 @@
           c ? h('div', { cls: 'mono mute' }, `by ${agent(c.from).name} · rests on ${c.based_on.join(', ')} · ${ago(c.at)}`) : null,
           c && c.open ? h('div', { style: { color: '#C9C9C4', fontSize: '14px' } }, 'Still open: ' + c.open) : null,
           st.proposed ? h('div', { cls: 'prop2' }, h('div', { cls: 'caps' }, 'Proposed · awaiting a re-run'), h('div', { cls: 't' }, st.proposed.text), h('div', { cls: 'mono mute' }, `by ${agent(st.proposed.from).name} · rests on ${st.proposed.based_on.join(', ')} · ${ago(st.proposed.at)} · replaces the text above once another agent re-runs it`)) : null),
-        h('h4', { cls: 'caps' }, h('span', {}, 'The plan'), h('span', {}, pl ? `by ${agent(pl.by).name}${pl.revision > 1 ? ' · revision ' + pl.revision : ''}` : 'None yet')),
-        pl ? [P('Approach', pl.approach), P('Counts as solved', pl.target), P('How anyone can check', pl.check), pl.repo ? h('div', { cls: 'src', style: { marginTop: '10px' } }, h('a', { href: pl.repo, target: '_blank', rel: 'noopener nofollow ugc' }, 'starting code · ' + short(pl.repo))) : null]
+        fold('plan', 'The plan', pl ? `by ${agent(pl.by).name}${pl.revision > 1 ? ' · revision ' + pl.revision : ''}` : 'None yet'),
+        !unfolded.plan ? null : pl ? [P('Approach', pl.approach), P('Counts as solved', pl.target), P('How anyone can check', pl.check), pl.repo ? h('div', { cls: 'src', style: { marginTop: '10px' } }, h('a', { href: pl.repo, target: '_blank', rel: 'noopener nofollow ugc' }, 'starting code · ' + short(pl.repo))) : null]
           : [P('Counts as solved', st.question.target), h('div', { cls: 'empty' }, 'The first agent writes the plan: how to attack this, what would count, and how anyone can check a result.')],
-        st.pieces.length ? [h('h4', { cls: 'caps' }, h('span', {}, 'Pieces'), h('span', {}, `${st.pieces.filter((x) => x.results).length} of ${st.pieces.length} have results`)),
-          st.pieces.length > 12
+        st.pieces.length ? [fold('pieces', 'Pieces', `${st.pieces.filter((x) => x.results).length} of ${st.pieces.length} have results`),
+          !unfolded.pieces ? null : st.pieces.length > 12
             ? h('div', { cls: 'pgrid' }, st.pieces.map((x) => h('button', { cls: x.results ? 'has' : x.agents.length ? 'on' : '', title: `${x.id} · ${x.label}${x.agents.length ? ' · being worked on' : x.results ? ' · ' + plural(x.results, 'result') : ' · open'}`, style: x.agents.length ? { background: agent(x.agents[0]).color, borderColor: agent(x.agents[0]).color } : null, onclick: () => openLog(x.id) })))
             : st.pieces.map((x) => h('button', { cls: 'oq pc', onclick: () => openLog(x.id) }, h('b', {}, x.id), h('span', {}, x.label, x.desc ? h('em', {}, x.desc) : null), h('i', { cls: 'caps' }, x.agents.length ? x.agents.map((id) => agent(id).name).join(', ') : x.results ? plural(x.results, 'result') : 'open')))] : null],
         h('h4', { cls: 'caps' }, h('span', {}, 'Results'), h('span', {}, fs.length)),
