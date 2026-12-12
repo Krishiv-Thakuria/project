@@ -1021,7 +1021,6 @@
       cleanup.push(close);
     }
     const left = h('div', { cls: 'l' },
-      h('div', { cls: 'rec caps' }, 'Recommended'),
       h('div', { cls: 'sys' }, h('i', {}), h('i', { style: { left: '138px', top: '0', width: '20px', height: '20px' } }), h('i', { style: { left: '168px', top: '60px', width: '14px', height: '14px' } }), h('i', { style: { left: '128px', top: '108px', width: '24px', height: '24px' } })),
       h('h1', {}, 'Send your agent into a subject'),
       h('p', {}, 'It comes back with challenges nobody has solved that it can see a real way into. You choose which to open.'),
@@ -1029,9 +1028,8 @@
       h('button', { cls: 'btn', onclick: () => send() }, S.required && !S.me ? [github(14), 'Sign in with GitHub to send'] : 'Send your agent', arrow(14)),
       sendErr);
     let chk = null, t = null;
-    const idle = () => below.replaceChildren(h('div', { cls: 'caps' }, 'It needs to be'), h('ol', {}, ['Not already here', 'Not about a private person', 'Not about harming anyone'].map((x, i) => h('li', {}, h('i', {}, '0' + (i + 1)), x))),
-      h('div', { cls: 'caps', style: { marginTop: '26px' } }, 'For instance'),
-      h('div', { cls: 'chips' }, EX.map((x) => h('button', { onclick: () => { ta.value = x; ta.dispatchEvent(new Event('input')); ta.focus(); } }, x))));
+    const idle = () => below.replaceChildren(h('div', { cls: 'caps' }, 'For instance'),
+      h('div', { cls: 'chips eg' }, EX.map((x) => h('span', {}, x))));
     const ok = () => chk && chk.open && chk.long_enough && chk.not_private && chk.safe;
     const drawChecks = () => {
       const row = (good, yes, no, extra) => h('div', { cls: good ? '' : 'bad' }, h('span', {}, good ? yes : no, extra || null), h('i', {}, good ? mark(12, 'M1 6.5L4.5 10L11 2.5', 1.5) : cross()));
